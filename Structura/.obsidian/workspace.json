@@ -1,0 +1,207 @@
+{
+  "main": {
+    "id": "47b15479aba32468",
+    "type": "split",
+    "children": [
+      {
+        "id": "a3952c656e96f45d",
+        "type": "tabs",
+        "children": [
+          {
+            "id": "62f2e1f10cec9086",
+            "type": "leaf",
+            "state": {
+              "type": "empty",
+              "state": {},
+              "icon": "lucide-file",
+              "title": "Nouvel onglet"
+            }
+          }
+        ]
+      }
+    ],
+    "direction": "vertical"
+  },
+  "left": {
+    "id": "b9889f33708530c4",
+    "type": "split",
+    "children": [
+      {
+        "id": "a6d0271ace8f0669",
+        "type": "tabs",
+        "children": [
+          {
+            "id": "38e9f49c30f85172",
+            "type": "leaf",
+            "state": {
+              "type": "file-explorer",
+              "state": {
+                "sortOrder": "alphabetical",
+                "autoReveal": false
+              },
+              "icon": "lucide-folder-closed",
+              "title": "Explorateur de fichiers"
+            }
+          },
+          {
+            "id": "d4c5a3055de4309f",
+            "type": "leaf",
+            "state": {
+              "type": "search",
+              "state": {
+                "query": "",
+                "matchingCase": false,
+                "explainSearch": false,
+                "collapseAll": false,
+                "extraContext": false,
+                "sortOrder": "alphabetical"
+              },
+              "icon": "lucide-search",
+              "title": "Rechercher"
+            }
+          },
+          {
+            "id": "4eee734a3f0f718c",
+            "type": "leaf",
+            "state": {
+              "type": "bookmarks",
+              "state": {},
+              "icon": "lucide-bookmark",
+              "title": "Signets"
+            }
+          }
+        ]
+      }
+    ],
+    "direction": "horizontal",
+    "width": 300
+  },
+  "right": {
+    "id": "acdd30bffefe87ce",
+    "type": "split",
+    "children": [
+      {
+        "id": "b1564e9c364bcfd2",
+        "type": "tabs",
+        "children": [
+          {
+            "id": "43217d83003135cf",
+            "type": "leaf",
+            "state": {
+              "type": "backlink",
+              "state": {
+                "file": "🧠 00_MASTER_BRAIN/🏠 Index.md.md",
+                "collapseAll": false,
+                "extraContext": false,
+                "sortOrder": "alphabetical",
+                "showSearch": false,
+                "searchQuery": "",
+                "backlinkCollapsed": false,
+                "unlinkedCollapsed": true
+              },
+              "icon": "links-coming-in",
+              "title": "Rétrolien pour 🏠 Index.md"
+            }
+          },
+          {
+            "id": "a42d8a1217dae590",
+            "type": "leaf",
+            "state": {
+              "type": "outgoing-link",
+              "state": {
+                "file": "🧠 00_MASTER_BRAIN/🏠 Index.md.md",
+                "linksCollapsed": false,
+                "unlinkedCollapsed": true
+              },
+              "icon": "links-going-out",
+              "title": "Liens sortants de 🏠 Index.md"
+            }
+          },
+          {
+            "id": "c063c8f33932e800",
+            "type": "leaf",
+            "state": {
+              "type": "tag",
+              "state": {
+                "sortOrder": "frequency",
+                "useHierarchy": true,
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-tags",
+              "title": "Mots-clés"
+            }
+          },
+          {
+            "id": "c4424bdfbd27943b",
+            "type": "leaf",
+            "state": {
+              "type": "all-properties",
+              "state": {
+                "sortOrder": "frequency",
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-archive",
+              "title": "Toutes les propriétés"
+            }
+          },
+          {
+            "id": "df5c0600976cbb05",
+            "type": "leaf",
+            "state": {
+              "type": "outline",
+              "state": {
+                "file": "🧠 00_MASTER_BRAIN/🏠 Index.md.md",
+                "followCursor": false,
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-list",
+              "title": "Plan de 🏠 Index.md"
+            }
+          }
+        ]
+      }
+    ],
+    "direction": "horizontal",
+    "width": 300,
+    "collapsed": true
+  },
+  "left-ribbon": {
+    "hiddenItems": {
+      "switcher:Ouvrir le sélecteur rapide": false,
+      "graph:Ouvrir la vue graphique": false,
+      "canvas:Créer une nouvelle toile": false,
+      "daily-notes:Ouvrir la note quotidienne": false,
+      "templates:Insérer le modèle": false,
+      "command-palette:Ouvrir la palette de commandes": false,
+      "bases:Create new base": false
+    }
+  },
+  "active": "62f2e1f10cec9086",
+  "lastOpenFiles": [
+    "🏛️ Architecture Exhaustive du Life OS.md",
+    "🎨 20_UI_UX_DESIGN/Bibliothèque Lucide.md",
+    "🧠 00_MASTER_BRAIN/🏠 Index.md.md",
+    "🎨 20_UI_UX_DESIGN/Composants Génériques.md",
+    "🎨 20_UI_UX_DESIGN/Design System.md",
+    "🏗️ 10_ARCHITECTURE_TECHNIQUE/Gestion du Routing.md",
+    "🏗️ 10_ARCHITECTURE_TECHNIQUE/Hooks et Persistance.md",
+    "🏗️ 10_ARCHITECTURE_TECHNIQUE/Stack et Déploiement.md",
+    "🚀 60_ROADMAP_GESTION/💡 Backlog Idées.md",
+    "🧠 00_MASTER_BRAIN/🧠 Philosophie Structura.md.md",
+    "🧠 00_MASTER_BRAIN/Architecture Globale.md",
+    "Bienvenue.md",
+    "créez un lien.md",
+    "🧠 00_MASTER_BRAIN/🎨 Design System.md.md",
+    "🚀 60_ROADMAP_GESTION",
+    "🔒 50_PERSISTANCE_ET_SECURITE",
+    "💾 40_DATA_STRUCTURE",
+    "💼 30_LOGIQUE_METIER (Les Piliers)",
+    "🎨 20_UI_UX_DESIGN",
+    "🏗️ 10_ARCHITECTURE_TECHNIQUE",
+    "🧠 00_MASTER_BRAIN",
+    "desktop.ini"
+  ]
+}

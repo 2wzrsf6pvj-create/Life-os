@@ -1,0 +1,79 @@
+@import "tailwindcss";
+
+/* --- LA LIGNE MAGIQUE POUR LE MODE SOMBRE MANUEL (Tailwind v4) --- */
+@custom-variant dark (&:is(.dark *));
+
+
+/* --- 1. VARIABLES CAMÉLÉON (Mode Clair par défaut) --- */
+:root {
+  --sb-thumb: #cbd5e1; /* text-slate-300 */
+  --sb-hover: #94a3b8; /* text-slate-400 */
+  --sb-track: #F8FAFC; /* Couleur de fond de l'OS (Clair) */
+}
+
+/* --- VARIABLES CAMÉLÉON (Mode Sombre) --- */
+/* Quand le composant React ajoute la classe "dark" au HTML, ces couleurs prennent le relais */
+.dark {
+  --sb-thumb: #334155; /* text-slate-700 (Plus sombre pour la nuit) */
+  --sb-hover: #475569; /* text-slate-600 */
+  --sb-track: #020617; /* bg-slate-950 (Couleur de fond de l'OS en mode nuit) */
+}
+
+/* --- 2. RÉINITIALISATION GLOBALE & AFFICHAGE FORCÉ --- */
+html {
+  margin: 0;
+  padding: 0;
+  background-color: var(--sb-track);
+  /* Force la barre verticale à toujours exister sur html uniquement
+     pour éviter que la page "saute" au changement de contenu */
+  overflow-y: scroll;
+  overflow-x: hidden;
+  /* Transition douce pour le changement de thème */
+  transition: background-color 0.5s ease; 
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  /* Fix double scrollbar : body laisse html gérer le scroll */
+  overflow: visible;
+}
+
+/* --- 3. SCROLLBAR GLOBALE PREMIUM (Chrome, Edge, Safari) --- */
+::-webkit-scrollbar {
+  width: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: var(--sb-thumb);
+  border-radius: 10px;
+  /* La bordure crée un effet d'affinement et détache la barre du bord */
+  border: 2px solid var(--sb-track);
+  transition: background-color 0.3s ease;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--sb-hover);
+}
+
+/* --- 4. SCROLLBAR GLOBALE PREMIUM (Firefox) --- */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--sb-thumb) transparent;
+}
+
+/* --- 5. CLASSE INVISIBLE (Strictement pour les barres latérales / menus) --- */
+.scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
+  width: 0px;
+  height: 0px;
+}
