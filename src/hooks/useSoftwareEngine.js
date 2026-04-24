@@ -5,6 +5,9 @@ import { sanitizeUrl } from '../lib/sanitizeUrl';
 import { fuzzyFilter } from '../lib/fuzzySearch';
 import { validateApps } from '../lib/softwareValidator';
 import { useLocalStorage } from './useLocalStorage';
+import { useCloudSyncedValue } from './useCloudSyncedValue';
+import { softwareSync } from '../lib/softwareCloudSync';
+import { subsSync } from '../lib/financeCloudSync';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // OBFUSCATION BASIQUE — XOR + btoa
@@ -75,6 +78,49 @@ export const getMonthlyCost = (cost, cycle = 'monthly') => {
   return cycle === 'annual' ? n / 12 : n;
 };
 
+/**
+ * nextRenewalDate(anchor, cycle) — Calcule la prochaine date de renouvellement
+ * à partir d'une date d'ancrage et d'un cycle de facturation.
+ *
+ * Utilité : l'user saisit une date d'expiration initiale (ex. "17 mai 2025").
+ * Pour un abonnement mensuel récurrent, après le 17 mai 2025 on veut voir
+ * "17 juin 2025", puis "17 juillet 2025"… sans que l'user doive re-saisir la
+ * date chaque mois.
+ *
+ * Retourne null si l'anchor est invalide. Sinon retourne un Date normalisé
+ * (minuit local) pour la prochaine échéance à venir (>= aujourd'hui).
+ *
+ * Si l'anchor est dans le futur, on le retourne tel quel (pas de rollback).
+ */
+export const nextRenewalDate = (anchor, cycle = 'monthly') => {
+  if (!anchor) return null;
+  // Parse en local (pas en UTC pour éviter le décalage d'un jour sur UTC-X)
+  const d = new Date(String(anchor) + 'T00:00:00');
+  if (isNaN(d.getTime())) return null;
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  // Roll forward tant que la date est passée. Sécurité : max 500 itérations
+  // pour éviter une boucle infinie sur un cycle inconnu.
+  let guard = 0;
+  while (d.getTime() < today.getTime() && guard < 500) {
+    if (cycle === 'monthly')      d.setMonth(d.getMonth() + 1);
+    else if (cycle === 'annual')  d.setFullYear(d.getFullYear() + 1);
+    else if (cycle === 'weekly')  d.setDate(d.getDate() + 7);
+    else                           break; // cycle inconnu → on laisse la date d'origine
+    guard++;
+  }
+  return d;
+};
+
+/** Format ISO YYYY-MM-DD d'une Date locale — utilisé pour re-stocker. */
+export const toIsoDateLocal = (d) => {
+  if (!(d instanceof Date) || isNaN(d.getTime())) return '';
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Migration catégories legacy
 // ─────────────────────────────────────────────────────────────────────────────
@@ -122,11 +168,14 @@ const useSoftwareEngine = () => {
 
   // ── 1. Persistance ───────────────────────────────────────────────────────
   // FIX #10 — Clé centralisée via STORAGE_KEYS (cohérence avec Finance)
-  const [financeSubs, setFinanceSubs] = useLocalStorage(STORAGE_KEYS.SUBS, []);
-  const [rawApps,     setRawApps]     = useLocalStorage('life_os_appstack_v2', [
+  // `financeSubs` reste en useLocalStorage (appartient au module Finance,
+  // migré plus tard). Les apps elles-mêmes sont synchronisées cloud.
+  // Shared avec useFinanceEngine : même store, même sync.
+  const [financeSubs, setFinanceSubs] = useCloudSyncedValue(STORAGE_KEYS.SUBS, [], subsSync);
+  const [rawApps,     setRawApps]     = useCloudSyncedValue('life_os_appstack_v2', [
     { id: '1', name: 'Anytype', role: 'Life OS & CHR', url: 'https://anytype.io',  icon: 'Database', category: 'Productivité', color: 'bg-orange-100 text-orange-600', licenseKey: '', notes: 'Local first',    status: 'actif' },
     { id: '6', name: 'Spotify', role: 'Deep Work',    url: 'https://spotify.com', icon: 'Music',    category: 'Musique',       color: 'bg-slate-800 text-emerald-400', licenseKey: '', notes: 'Compte Premium', status: 'actif' },
-  ]);
+  ], softwareSync);
 
   // ── 2. State UI ───────────────────────────────────────────────────────────
   const [modalState,     setModalState]     = useState({ open: false, app: null });

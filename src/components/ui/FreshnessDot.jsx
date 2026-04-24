@@ -1,5 +1,5 @@
 import React from 'react';
-import { getRelativeTime } from '../../utils/formatters';
+import { getRelativeTime } from '../../lib/formatters';
 
 /**
  * <FreshnessDot /> — Indicateur de fraîcheur d'une donnée live.

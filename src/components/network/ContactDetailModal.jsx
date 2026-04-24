@@ -1,7 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { Link } from 'react-router-dom';
 import { ICONS } from '../../utils/icons';
-import { getHealthScore, getHealthColor, getDaysSince, THEMES } from '../../utils/networkUtils';
+import { getHealthScore, getHealthColor, getDaysSince, THEMES } from '../../lib/networkUtils';
 import { SubTaskProgress } from '../shared/SubTaskList';
+import { useLocalStorage } from '../../hooks/useLocalStorage';
+import { dealsLinkedToContact } from '../../lib/careerNetworkBridge';
 
 const {
   X, Phone, Mail, Edit3, Trash2, Check, CheckCircle2,
@@ -172,6 +175,41 @@ const AddTaskInline = ({ contact, onClose, onAdded }) => {
 // ─────────────────────────────────────────────────────────────────────────────
 // TÂCHES LIÉES
 // ─────────────────────────────────────────────────────────────────────────────
+// Section : deals Career liés à ce contact (reverse lookup via linkedContactId)
+const LinkedDeals = ({ contact }) => {
+  const [deals] = useLocalStorage('life_os_deals_v1', []);
+  const linkedDeals = useMemo(
+    () => dealsLinkedToContact(contact?.id, deals),
+    [contact?.id, deals],
+  );
+
+  if (linkedDeals.length === 0) return null;
+
+  return (
+    <div className="mb-4">
+      <h4 className="text-[10px] font-black tracking-widest text-slate-400 uppercase mb-3 flex items-center gap-2">
+        <Users size={14} aria-hidden="true" /> Deals liés ({linkedDeals.length})
+      </h4>
+      <div className="space-y-1.5">
+        {linkedDeals.map(deal => (
+          <Link key={deal.id} to="/career"
+            className="flex items-center justify-between p-3 bg-indigo-50 dark:bg-indigo-900/20 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 border border-indigo-100 dark:border-indigo-800/30 rounded-xl transition-colors group">
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-bold text-indigo-900 dark:text-indigo-200 truncate">{deal.name}</p>
+              {(deal.location || deal.price) && (
+                <p className="text-[10px] text-indigo-600 dark:text-indigo-400 truncate">
+                  {[deal.location, deal.price].filter(Boolean).join(' · ')}
+                </p>
+              )}
+            </div>
+            <ExternalLink size={13} className="text-indigo-400 group-hover:text-indigo-700 dark:group-hover:text-indigo-300 shrink-0" />
+          </Link>
+        ))}
+      </div>
+    </div>
+  );
+};
+
 const LinkedTasks = ({ contact }) => {
   const [tasks,       setTasks]       = useState([]);
   const [showAddForm, setShowAddForm] = useState(false);
@@ -564,6 +602,9 @@ const ContactDetailModal = ({ contact, onClose, onDelete, onLog, onUpdate }) => 
                 )}
               </div>
             )}
+
+            {/* ── DEALS LIÉS (reverse lookup Career) ── */}
+            <LinkedDeals contact={safeContact} />
 
             {/* ── TÂCHES LIÉES avec formulaire ajout inline ── */}
             <LinkedTasks contact={safeContact} />

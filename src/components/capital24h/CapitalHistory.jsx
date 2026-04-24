@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { CalendarDays, ChevronDown, ChevronUp, Clock, History } from 'lucide-react';
-import { timeToMinutes, calculateHours } from '../../utils/capitalHelpers';
+import { timeToMinutes, calculateHours } from '../../lib/capitalHelpers';
 
 // ── Classes statiques couleur barre gauche (purge-safe) ──────────
 const BAR_COLORS = {

@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { decryptKey, getMonthlyCost } from '../../hooks/useSoftwareEngine';
+import { decryptKey, getMonthlyCost, nextRenewalDate } from '../../hooks/useSoftwareEngine';
 import { getIconComponent } from '../../config/softwareConfig';
 import { sanitizeUrl, getHostname } from '../../lib/sanitizeUrl';
 
@@ -111,13 +111,23 @@ const AppCard = ({
     }
   };
 
-  // Expiration — distingue expiré vs expirant
+  // Expiration de licence (one-shot, pas de cycle) — peut être réellement expirée
   const licenseExpiry = app.licenseExpiry ? daysUntil(app.licenseExpiry) : null;
-  const subExpiry     = app.subExpiry     ? daysUntil(app.subExpiry)     : null;
-  const isExpired     = (licenseExpiry !== null && licenseExpiry < 0) || (subExpiry !== null && subExpiry < 0);
-  const isExpiring    = !isExpired && (
+
+  // Abonnement : on auto-roll la date d'ancrage selon billingCycle pour afficher
+  // la prochaine échéance (jamais "expiré" tant que l'user n'a pas résilié).
+  // Si billingCycle manque ou cycle inconnu, on retombe sur la date brute.
+  const nextSubDate = (app.hasSub !== false && app.subExpiry)
+    ? nextRenewalDate(app.subExpiry, app.billingCycle || 'monthly')
+    : null;
+  const subDays = nextSubDate
+    ? Math.round((nextSubDate.getTime() - new Date().setHours(0, 0, 0, 0)) / 86400000)
+    : null;
+
+  const isExpired  = (licenseExpiry !== null && licenseExpiry < 0);
+  const isExpiring = !isExpired && (
     (licenseExpiry !== null && licenseExpiry >= 0 && licenseExpiry <= 30) ||
-    (subExpiry     !== null && subExpiry     >= 0 && subExpiry     <= 30)
+    (subDays       !== null && subDays       >= 0 && subDays       <= 30)
   );
   const hasWarning = isExpired || isExpiring;
 
@@ -258,9 +268,7 @@ const AppCard = ({
           <div
             className="
               flex items-center gap-0.5
-              opacity-100
-              md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100
-              transition-opacity
+              md:hidden md:group-hover:flex md:focus-within:flex
             "
             onPointerDown={e => e.stopPropagation()}
           >
@@ -306,10 +314,13 @@ const AppCard = ({
           </span>
         )}
 
-        {app.subExpiry && activeSub && (
-          <span className="ml-auto text-[9px] text-slate-400 dark:text-slate-500 font-bold flex items-center gap-1 shrink-0">
+        {nextSubDate && activeSub && (
+          <span
+            className="ml-auto text-[9px] text-slate-400 dark:text-slate-500 font-bold flex items-center gap-1 shrink-0"
+            title={`Prochain prélèvement (cycle ${app.billingCycle || 'monthly'})`}
+          >
             <Calendar size={9} aria-hidden="true" />
-            {new Date(app.subExpiry + 'T00:00:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: '2-digit' })}
+            {nextSubDate.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: '2-digit' })}
           </span>
         )}
       </div>

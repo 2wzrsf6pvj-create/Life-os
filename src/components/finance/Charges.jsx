@@ -3,15 +3,17 @@ import {
   Receipt, Plus, Trash2, Home, Sparkles, Briefcase,
   TrendingUp, TrendingDown, X, Check, Pencil, RefreshCw, Search, ChevronDown, ArrowLeftRight, Scale,
 } from 'lucide-react';
-import { formatPrice }     from '../../utils/helpers';
-import { toNum }           from '../../utils/helpers';
+import { formatPrice }     from '../../lib/helpers';
+import { toNum }           from '../../lib/helpers';
 import { useLocalStorage } from '../../hooks/useLocalStorage';
+import { useCloudSyncedValue } from '../../hooks/useCloudSyncedValue';
+import { subsHistorySync, chargesHistorySync } from '../../lib/financeCloudSync';
 import { toast }           from '../../hooks/useToast';
 import SwipeToDelete       from '../ui/SwipeToDelete';
 import { STORAGE_KEYS } from '../../constants/storageKeys';
 // Source unique : FREQUENCIES + helpers de conversion fréquence → mensuel.
 // Charges.jsx dupliquait ce bloc ; tout passe désormais par utils/finance.js.
-import { FREQUENCIES, getFreq, subMonthly as monthlyAmt, chargeMonthly } from '../../utils/finance';
+import { FREQUENCIES, getFreq, subMonthly as monthlyAmt, chargeMonthly, snapshotMonth } from '../../lib/finance';
 // #17 — Calendrier des prélèvements
 import ChargesCalendar from './ChargesCalendar';
 
@@ -94,8 +96,8 @@ const Charges = ({ subs, setSubs, charges, setCharges, caMensuel, setCaMensuel, 
   const [editingSub, setEditingSub] = useState(null);
   const [reCategId, setReCategId]   = useState(null);
 
-  const [subsHistory,     setSubsHistory]     = useLocalStorage(STORAGE_KEYS.SUBS_HISTORY,     {});
-  const [chargesHistory,  setChargesHistory]  = useLocalStorage(STORAGE_KEYS.CHARGES_HISTORY,  {});
+  const [subsHistory,     setSubsHistory]     = useCloudSyncedValue(STORAGE_KEYS.SUBS_HISTORY,     {}, subsHistorySync);
+  const [chargesHistory,  setChargesHistory]  = useCloudSyncedValue(STORAGE_KEYS.CHARGES_HISTORY,  {}, chargesHistorySync);
 
   const [editingChargeId, setEditingChargeId]   = useState(null);
   const [editChargeData, setEditChargeData]     = useState({ amount: '', freq: 'monthly', rate: '' });
@@ -182,24 +184,14 @@ const Charges = ({ subs, setSubs, charges, setCharges, caMensuel, setCaMensuel, 
   const recurringCount = useMemo(() => subs.filter((s) => s.recurring).length, [subs]);
 
   // ── Snapshots mensuels ────────────────────────────────────────────────────
+  // Snapshot : toujours réécrit le mois courant (pas "premier write gagne").
+  // Ajouter un abonnement en milieu de mois met ainsi à jour l'historique.
   useEffect(() => {
-    if (totalSubs <= 0) return;
-    const now = new Date();
-    const key = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-    setSubsHistory((prev) => {
-      if (prev[key] != null) return prev;
-      return { ...prev, [key]: Math.round(totalSubs * 100) / 100 };
-    });
+    snapshotMonth(setSubsHistory, totalSubs);
   }, [totalSubs, setSubsHistory]);
 
   useEffect(() => {
-    if (totalCharges <= 0) return;
-    const now = new Date();
-    const key = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-    setChargesHistory((prev) => {
-      if (prev[key] != null) return prev;
-      return { ...prev, [key]: Math.round(totalCharges * 100) / 100 };
-    });
+    snapshotMonth(setChargesHistory, totalCharges);
   }, [totalCharges, setChargesHistory]);
 
   const delta = useMemo(() => {
@@ -403,7 +395,7 @@ const Charges = ({ subs, setSubs, charges, setCharges, caMensuel, setCaMensuel, 
         {(historyPoints.length >= 1 || Object.keys(chargesHistory).length >= 1) && (
           <button
             type="button"
-            onClick={() => setActiveView?.('charges-history')}
+            onClick={() => setActiveView?.('timeline')}
             className="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold text-slate-400 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-900/10 border border-slate-200 dark:border-slate-700 hover:border-rose-200 dark:hover:border-rose-800/50 transition-all cursor-pointer shadow-sm"
           >
             <ChevronDown size={13} className="-rotate-90" />

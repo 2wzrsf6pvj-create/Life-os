@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { Treemap, ResponsiveContainer } from 'recharts';
-import { toNum } from '../../utils/helpers';
+import { toNum } from '../../lib/helpers';
 import Money from '../ui/Money';
 
 /**

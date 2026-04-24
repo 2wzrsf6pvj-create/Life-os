@@ -1,17 +1,11 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Camera, Save, Check, Smartphone, ChevronDown, Scale, Target, Wallet } from 'lucide-react';
 import { useAppContext } from '../../context/AppContext';
+import { professions as PROFESSIONS_LIST } from '../../data/onboardingData';
 
-const PROFESSIONS = [
-  { id: 'transaction',  label: 'Transaction & Immo (CHR)' },
-  { id: 'createur',     label: 'Créateur de contenu' },
-  { id: 'commerce',     label: 'Commerce & E-com' },
-  { id: 'infopreneur',  label: 'Coaching & Formation' },
-  { id: 'artisan',      label: 'Artisanat, BTP & Maker' },
-  { id: 'service',      label: 'Prestation de service' },
-  { id: 'sante',        label: 'Santé & Patientèle' },
-  { id: 'autre',        label: 'Autre (Mode Projets Générique)' },
-];
+// Alias local — on utilise la source canonique (onboardingData) en exposant
+// `label` pour garder la compatibilité avec le rendu existant.
+const PROFESSIONS = PROFESSIONS_LIST.map(p => ({ id: p.id, label: p.title }));
 
 const isValidEmail = (email) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 

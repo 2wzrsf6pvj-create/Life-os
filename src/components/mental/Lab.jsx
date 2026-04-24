@@ -5,7 +5,7 @@ import LabBeliefs    from './lab/LabBeliefs';
 import LabModels     from './lab/LabModels';
 import LabSessions   from './lab/LabSessions';
 import LabSimulation from './lab/LabSimulation';
-import { useLocalStorage } from '../../hooks/useSkillsEngine';
+import { useLocalStorage } from '../../hooks/useLocalStorage';
 import { FRAMEWORKS } from './lab/labData';
 
 const Lab = ({ beliefs = [], setBeliefs }) => {
@@ -21,10 +21,12 @@ const Lab = ({ beliefs = [], setBeliefs }) => {
   const justSavedTimer = useRef(null);
   useEffect(() => () => clearTimeout(justSavedTimer.current), []);
 
-  // Pont Session → Croyances : après une simulation, proposer de créer une croyance
+  // Pont Réflexion → Croyances : après une simulation, proposer de créer une croyance
   const [beliefPrompt,  setBeliefPrompt]  = useState(false);
   // Déclenche l'ouverture automatique du form d'ajout dans LabBeliefs
   const [autoOpenBelief, setAutoOpenBelief] = useState(false);
+  // Traçabilité : dernière réflexion sauvée, propagée à LabBeliefs pour source
+  const [lastSavedSession, setLastSavedSession] = useState(null);
 
   const handleFrameworkInput = (stepIndex, value) => {
     setFrameworkInputs(prev => ({ ...prev, [stepIndex]: value }));
@@ -50,6 +52,9 @@ const Lab = ({ beliefs = [], setBeliefs }) => {
       // FIX — update fonctionnel : évite la closure stale sur savedSessions
       setSavedSessions(prev => [session, ...prev]);
 
+      // Mémorise la session pour le pont → croyances (traçabilité)
+      setLastSavedSession({ id: session.id, frameworkTitle: session.frameworkTitle, date: session.date });
+
       setJustSaved(true);
       // FIX — timer référencé + clearTimeout avant set
       clearTimeout(justSavedTimer.current);
@@ -58,8 +63,13 @@ const Lab = ({ beliefs = [], setBeliefs }) => {
         setBeliefPrompt(false);
       }, 4000);
 
-      // Pont session → croyances : propose la création après la simulation
-      setBeliefPrompt(true);
+      // Pont réflexion → croyances : UNIQUEMENT pour les frameworks marqués
+      // `producesBelief: true` dans labData.js (ex: Fear Setting, Restructuration ABC).
+      // Les frameworks analytiques (Pareto, First Principles, 5 Whys…) archivent
+      // silencieusement sans polluer l'utilisateur avec un prompt de croyance.
+      if (activeFramework.producesBelief) {
+        setBeliefPrompt(true);
+      }
 
       setActiveTab('sessions');
     }
@@ -114,9 +124,36 @@ const Lab = ({ beliefs = [], setBeliefs }) => {
     setTimeout(() => setAutoOpenBelief(false), 500);
   }, []);
 
+  // Extraction de croyance depuis N'IMPORTE QUELLE réflexion archivée
+  // (pas seulement dans la fenêtre de 4s post-archivage).
+  const handleExtractBelief = useCallback((session) => {
+    setLastSavedSession({ id: session.id, frameworkTitle: session.frameworkTitle, date: session.date });
+    setAutoOpenBelief(true);
+    setActiveTab('beliefs');
+    setTimeout(() => setAutoOpenBelief(false), 500);
+  }, []);
+
+  // Navigation Croyance → Réflexion source : scroll + highlight
+  const handleOpenSourceSession = useCallback((sessionId) => {
+    setActiveTab('sessions');
+    // Retry car la card peut ne pas être montée au premier tick
+    let attempts = 0;
+    const scroll = () => {
+      const el = document.getElementById(`session-${sessionId}`);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        el.classList.add('ring-2', 'ring-indigo-400', 'ring-offset-2');
+        setTimeout(() => el.classList.remove('ring-2', 'ring-indigo-400', 'ring-offset-2'), 2000);
+        return;
+      }
+      if (attempts++ < 20) setTimeout(scroll, 50);
+    };
+    scroll();
+  }, []);
+
   const TABS = [
-    { id: 'models',   icon: BrainCircuit, label: 'Modèles Mentaux', count: null,                activeColor: 'text-amber-600 dark:text-amber-400'   },
-    { id: 'sessions', icon: BookOpen,     label: 'Mes Réflexions',  count: savedSessions.length, activeColor: 'text-indigo-600 dark:text-indigo-400' },
+    { id: 'models',   icon: BrainCircuit, label: 'Modèles Mentaux', count: null,                activeColor: 'text-violet-600 dark:text-violet-400' },
+    { id: 'sessions', icon: BookOpen,     label: 'Réflexions',      count: savedSessions.length, activeColor: 'text-indigo-600 dark:text-indigo-400' },
     { id: 'beliefs',  icon: ShieldAlert,  label: 'Croyances',       count: beliefs.length,       activeColor: 'text-purple-600 dark:text-purple-400' },
   ];
 
@@ -199,6 +236,7 @@ const Lab = ({ beliefs = [], setBeliefs }) => {
             setSavedSessions={setSavedSessions}
             onGoToModels={() => setActiveTab('models')}
             onResimuler={resimuler}
+            onExtractBelief={handleExtractBelief}
           />
         )}
         {!activeFramework && activeTab === 'beliefs' && (
@@ -206,6 +244,8 @@ const Lab = ({ beliefs = [], setBeliefs }) => {
             beliefs={beliefs}
             setBeliefs={setBeliefs}
             autoOpenAdd={autoOpenBelief}
+            prefillSource={autoOpenBelief ? lastSavedSession : null}
+            onOpenSource={handleOpenSourceSession}
           />
         )}
         {activeFramework && (

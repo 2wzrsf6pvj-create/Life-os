@@ -1,7 +1,7 @@
 import { ICONS } from '../../utils/icons';
 import React, { useState, useCallback } from 'react';
-import { getMaintenanceDueStatus, getAdminDueStatus } from '../../utils/dueStatus';
-import { syncToCalendar, removeFromCalendar } from '../../utils/calendarSync';
+import { getMaintenanceDueStatus, getAdminDueStatus } from '../../lib/dueStatus';
+import { syncToCalendar, removeFromCalendar } from '../../lib/calendarSync';
 import useToast from '../../hooks/useToast';
 import Toast from '../shared/Toast';
 import SubTaskList, { SubTaskProgress } from '../shared/SubTaskList';

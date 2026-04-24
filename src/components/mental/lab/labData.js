@@ -160,6 +160,8 @@ export const FRAMEWORKS = [
     Icon:     ShieldAlert,
     desc:     "Ne définissez pas vos objectifs, définissez vos peurs pour détruire la paralysie.",
     themeKey: 'rose',
+    category: 'Peurs',
+    producesBelief: true,
     steps: [
       { label: 'Définir (Le Pire)',  question: "Quelle est la pire chose absolue qui puisse arriver si je passe à l'action ?",           placeholder: 'Scénario catastrophe...' },
       { label: 'Prévenir',           question: "Que puis-je faire dès maintenant pour empêcher ce scénario ou diminuer sa probabilité ?", placeholder: 'Actions préventives...' },
@@ -174,6 +176,8 @@ export const FRAMEWORKS = [
     Icon:     RotateCcw,
     desc:     "Pour réussir, apprenez d'abord à échouer. Pensez le problème à l'envers.",
     themeKey: 'indigo',
+    category: 'Stratégie',
+    producesBelief: true,
     steps: [
       { label: "L'Objectif",      question: "Quel est le but ultime que je veux atteindre ?",                             placeholder: 'Mon objectif...' },
       { label: "L'Anti-Objectif", question: "Quelles actions garantiraient à 100% que j'ÉCHOUE lamentablement ?",         placeholder: 'Liste des erreurs fatales...' },
@@ -187,6 +191,7 @@ export const FRAMEWORKS = [
     Icon:     Microscope,
     desc:     "Trouvez la cause racine d'un problème en creusant 5 niveaux de profondeur.",
     themeKey: 'amber',
+    category: 'Analyse',
     steps: [
       { label: 'Le Problème',     question: 'Quel est le problème observable ?',    placeholder: 'La voiture ne démarre pas...' },
       { label: 'Pourquoi #1',     question: 'Pourquoi cela arrive-t-il ?',          placeholder: "Parce que la batterie est morte..." },
@@ -206,6 +211,7 @@ export const FRAMEWORKS = [
     Icon:     Clock,
     desc:     "Se projeter à 80 ans pour clarifier ses décisions audacieuses.",
     themeKey: 'violet',
+    category: 'Décision',
     steps: [
       { label: 'La décision',            question: "Quelle décision difficile hésitez-vous à prendre ?",                                    placeholder: "Décrivez la situation clairement : qu'est-ce que vous envisagez de faire ?" },
       { label: 'Le test des 80 ans',     question: "Imaginez-vous à 80 ans. Regretteriez-vous de ne pas avoir tenté ?",                     placeholder: "Que vous diriez-vous à vous-même en regardant en arrière ?" },
@@ -222,6 +228,7 @@ export const FRAMEWORKS = [
     Icon:     Layers,
     desc:     "Déconstruire jusqu'aux vérités fondamentales. Raisonner depuis zéro plutôt que par analogie.",
     themeKey: 'blue',
+    category: 'Analyse',
     steps: [
       { label: 'La croyance à challenger', question: "Quelle hypothèse ou contrainte tenez-vous pour vraie sans vraiment la questionner ?", placeholder: "Quelle 'règle du jeu' remettez-vous en question ? Ex : 'on ne peut pas...'" },
       { label: 'Démontage',               question: "Quels sont les éléments constitutifs de cette croyance ?",                            placeholder: "Décomposez-la en briques élémentaires — comme on décomposerait une voiture en matériaux" },
@@ -237,6 +244,8 @@ export const FRAMEWORKS = [
     Icon:     AlertTriangle,
     desc:     "Imaginer l'échec avant qu'il arrive pour l'anticiper et le prévenir.",
     themeKey: 'red',
+    category: 'Peurs',
+    producesBelief: true,
     steps: [
       { label: 'Le projet',               question: "Décrivez le projet ou la décision en jeu.",                                                placeholder: "Enjeux, parties prenantes, objectifs attendus..." },
       { label: "L'échec imaginé",         question: "Nous sommes dans 12 mois et le projet a échoué. Que s'est-il passé ?",                     placeholder: "Soyez précis et pessimiste — c'est le but de l'exercice. Entrez dans les détails." },
@@ -253,6 +262,7 @@ export const FRAMEWORKS = [
     Icon:     Target,
     desc:     "Distinguer ce que vous contrôlez de ce qui vous préoccupe pour diriger votre énergie efficacement.",
     themeKey: 'emerald',
+    category: 'Productivité',
     steps: [
       { label: 'La situation',         question: "Quelle situation vous préoccupe ou vous stresse en ce moment ?",              placeholder: "Décrivez-la sans filtre — professionnelle, personnelle, relationnelle..." },
       { label: 'Ce qui vous inquiète', question: "Quels sont tous les aspects de cette situation qui vous inquiètent ?",        placeholder: "Listez tout, même ce qui semble irrationnel ou hors de portée" },
@@ -269,6 +279,8 @@ export const FRAMEWORKS = [
     Icon:     Brain,
     desc:     "Identifier et reprogrammer le lien entre événement déclencheur, croyance et émotion.",
     themeKey: 'purple',
+    category: 'Peurs',
+    producesBelief: true,
     steps: [
       { label: 'A — Antécédent',           question: "Quel événement déclencheur a eu lieu ?",                                           placeholder: "Factuel uniquement : que s'est-il passé objectivement ? Pas votre interprétation." },
       { label: 'B — Croyance automatique', question: "Quelle pensée automatique est apparue immédiatement après ?",                      placeholder: "Ce flash de pensée qui surgit avant même que vous réfléchissiez. 'Je suis...', 'Ça veut dire...'" },
@@ -285,6 +297,8 @@ export const FRAMEWORKS = [
     Icon:     Eye,
     desc:     "Contempler la perte pour apprécier ce qu'on a et se préparer sereinement aux revers.",
     themeKey: 'teal',
+    category: 'Peurs',
+    producesBelief: true,
     steps: [
       { label: "Ce qu'on tient pour acquis", question: "Qu'est-ce que vous tenez pour acquis dans votre vie en ce moment ?",   placeholder: "Relations, santé, travail, liberté, confort quotidien, personnes chères..." },
       { label: 'La perte imaginée',           question: "Imaginez que vous le perdiez demain. Comment serait votre journée ?",  placeholder: "Entrez dans les détails concrets. Pas de sentiment de culpabilité — c'est un exercice." },
@@ -301,6 +315,7 @@ export const FRAMEWORKS = [
     Icon:     TrendingUp,
     desc:     "Identifier les 20% d'actions qui produisent 80% des résultats.",
     themeKey: 'orange',
+    category: 'Productivité',
     steps: [
       { label: 'Le domaine',           question: "Dans quel domaine voulez-vous être plus efficace ou plus satisfait ?",          placeholder: "Travail, relations, santé, finances, apprentissage, création..." },
       { label: "L'inventaire",         question: "Listez vos principales activités dans ce domaine (visez 8 à 10 minimum).",     placeholder: "Tout ce que vous faites régulièrement — y compris ce qui semble anodin" },

@@ -1,5 +1,8 @@
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
-import { GENERAL_CATEGORIES } from '../utils/emojiDB';
+import { GENERAL_CATEGORIES } from '../data/emojiDB';
+import { useLocalStorage } from './useLocalStorage';
+import { useCloudSyncedValue } from './useCloudSyncedValue';
+import { toolsSync } from '../lib/toolsCloudSync';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // CONSTANTES — exportées pour éviter la duplication dans les composants
@@ -60,30 +63,6 @@ const getExportDate = () =>
   new Date().toLocaleDateString('fr-FR').replace(/\//g, '-');
 
 // ─────────────────────────────────────────────────────────────────────────────
-// HOOK LOCAL STORAGE
-// ─────────────────────────────────────────────────────────────────────────────
-export const useLocalStorage = (key, initialValue) => {
-  const [storedValue, setStoredValue] = useState(() => {
-    try {
-      const item = window.localStorage.getItem(key);
-      return item ? JSON.parse(item) : initialValue;
-    } catch { return initialValue; }
-  });
-
-  const setValue = useCallback((value) => {
-    try {
-      setStoredValue(prev => {
-        const valueToStore = value instanceof Function ? value(prev) : value;
-        window.localStorage.setItem(key, JSON.stringify(valueToStore));
-        return valueToStore;
-      });
-    } catch (e) { console.error(e); }
-  }, [key]);
-
-  return [storedValue, setValue];
-};
-
-// ─────────────────────────────────────────────────────────────────────────────
 // HOOK DEBOUNCE
 // ─────────────────────────────────────────────────────────────────────────────
 const useDebounce = (value, delay = 150) => {
@@ -121,7 +100,10 @@ export const useToastQueue = () => {
 // MOTEUR PRINCIPAL
 // ─────────────────────────────────────────────────────────────────────────────
 export const useToolsEngine = () => {
-  const [tools,    setTools]    = useLocalStorage('life_os_tools_v2', []);
+  // Seule la liste des outils est synchronisée cloud. Les 4 clés UI
+  // en-dessous (view/sort/tab/group) restent purement locales — ce sont des
+  // préférences par device, pas des données à partager.
+  const [tools,    setTools]    = useCloudSyncedValue('life_os_tools_v2', [], toolsSync);
   const [viewMode, setViewMode] = useLocalStorage('life_os_tools_view', 'grid');
   const [sortBy,   setSortBy]   = useLocalStorage('life_os_tools_sort', 'recent');
 

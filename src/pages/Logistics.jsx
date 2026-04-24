@@ -3,6 +3,8 @@ import React, { useMemo, useState, useRef, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 
 import { useLogistics } from '../hooks/useLogistics';
+import { useLocalStorage } from '../hooks/useLocalStorage';
+import { useModulePalette } from '../hooks/useModulePalette';
 import AddModal from '../components/logistics/AddModal';
 import EditModal from '../components/logistics/EditModal';
 import LogisticsAlerts from '../components/logistics/LogisticsAlerts';
@@ -88,17 +90,15 @@ const CoursesMenuView = ({
 
 // ─────────────────────────────────────────────────────────────────────────────
 const Logistics = () => {
+  const palette = useModulePalette('logistics');
   const location            = useLocation();
   const locationInitialView = location.state?.initialView ?? null;
   // openTaskId : nav depuis calendrier (tâche liée) ou LogisticsCard
   const locationOpenTaskId  = location.state?.openTaskId  ?? null;
 
-  const logisticsVisible = React.useMemo(() => {
-    try {
-      const saved = localStorage.getItem('dashboard_logistics_visible');
-      return saved ? JSON.parse(saved) : null;
-    } catch { return null; }
-  }, []);
+  // Lu via useLocalStorage → synchro automatique avec WorkspaceTab (Settings)
+  // lorsqu'un bloc est basculé depuis les préférences.
+  const [logisticsVisible] = useLocalStorage('dashboard_logistics_visible', null);
 
   const {
     activeView, setActiveView,
@@ -192,6 +192,7 @@ const Logistics = () => {
 
   return (
     <div
+      data-theme={palette}
       className="min-h-screen bg-[#F8FAFC] dark:bg-slate-950 text-slate-800 dark:text-slate-200 font-sans p-4 md:p-8 relative selection:bg-orange-100 dark:selection:bg-orange-900/50 overflow-x-hidden transition-colors duration-500"
       translate="no"
     >

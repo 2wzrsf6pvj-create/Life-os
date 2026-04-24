@@ -9,10 +9,10 @@ import {
   Tooltip as RTooltip, ResponsiveContainer, Legend, CartesianGrid,
 } from 'recharts';
 
-import { buildTimeline, buildActivityFeed } from '../../utils/financeTimeline';
+import { buildTimeline, buildActivityFeed } from '../../lib/financeTimeline';
 import Money      from '../ui/Money';
 import EmptyState from '../ui/EmptyState';
-import { getFinanceColor } from '../../utils/financeColors';
+import { getFinanceColor } from '../../lib/financeColors';
 
 /**
  * <FinanceTimeline /> — Vue historique unifiée.
@@ -381,7 +381,7 @@ const ActivityFeed = ({ domains }) => {
 // ─────────────────────────────────────────────────────────────────────────────
 // COMPOSANT PRINCIPAL
 // ─────────────────────────────────────────────────────────────────────────────
-const FinanceTimeline = ({ setActiveView }) => {
+const FinanceTimeline = ({ setActiveView, currentNetWorth = null }) => {
   const [mounted, setMounted]           = useState(false);
   const [viewMode, setViewMode]         = useState('months');
   const [period, setPeriod]             = useState('12');
@@ -397,10 +397,19 @@ const FinanceTimeline = ({ setActiveView }) => {
 
   // Recharge les données à chaque montage — les snapshots sont dans localStorage
   // donc on peut relancer l'agrégation à la volée
-  const { months, metrics } = useMemo(
+  const { months, metrics: rawMetrics } = useMemo(
     () => buildTimeline({ maxMonths }),
     [maxMonths, viewMode, domainFilter], // re-build si la vue change (lecture fresh)
   );
+
+  // "Patrimoine actuel" = valeur LIVE quand elle est fournie par Finance.jsx.
+  // Les snapshots mensuels peuvent avoir un léger retard (l'effet d'écriture
+  // dans useEffect se déclenche après le render) → préférer la valeur live.
+  const metrics = useMemo(() => (
+    currentNetWorth != null
+      ? { ...rawMetrics, lastNw: currentNetWorth }
+      : rawMetrics
+  ), [rawMetrics, currentNetWorth]);
 
   // Filtre domaine pour les cartes mensuelles : on masque les colonnes non pertinentes
   // mais on garde toutes les lignes (un mois reste un mois).
@@ -542,16 +551,6 @@ const FinanceTimeline = ({ setActiveView }) => {
         <ActivityFeed domains={domainFilter} />
       )}
 
-      {/* ── Liens vers les vues legacy ── */}
-      <div className="flex flex-wrap items-center gap-2 pt-4 border-t border-slate-100 dark:border-slate-800">
-        <span className="text-[9px] font-black uppercase tracking-widest text-slate-400 dark:text-slate-500">
-          Vues détaillées
-        </span>
-        <LegacyLink label="Patrimoine"  onClick={() => setActiveView?.('patrimoine-history')} />
-        <LegacyLink label="Liquidités"  onClick={() => setActiveView?.('liquidites-history')} />
-        <LegacyLink label="Charges"     onClick={() => setActiveView?.('charges-history')}    />
-        <LegacyLink label="Revenus"     onClick={() => setActiveView?.('revenus-history')}    />
-      </div>
     </div>
   );
 };
@@ -585,15 +584,5 @@ const MetricCard = ({ label, value, rawValue, icon: Icon, color, sign }) => {
     </div>
   );
 };
-
-const LegacyLink = ({ label, onClick }) => (
-  <button
-    type="button"
-    onClick={onClick}
-    className="px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-widest text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer"
-  >
-    {label}
-  </button>
-);
 
 export default FinanceTimeline;

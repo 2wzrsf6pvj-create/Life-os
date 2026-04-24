@@ -2,10 +2,10 @@ import React, { useState, useMemo } from 'react';
 import {
   BookOpen, Trash2, ChevronDown, BrainCircuit, RotateCcw,
   Plus, Target, MapPin, CornerDownRight, Calendar, X,
-  Search, Download, SortDesc, SortAsc,
+  Search, Download, SortDesc, SortAsc, ShieldAlert,
 } from 'lucide-react';
 import { THEMES, FRAMEWORKS } from './labData';
-import { useLocalStorage } from '../../../hooks/useSkillsEngine';
+import { useLocalStorage } from '../../../hooks/useLocalStorage';
 
 const STATUSES = [
   { key: null,      label: 'Sans statut', dot: 'bg-slate-300 dark:bg-slate-600',     badge: 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700' },
@@ -49,7 +49,7 @@ const exportSession = (session) => {
   URL.revokeObjectURL(url);
 };
 
-const LabSessions = ({ savedSessions = [], setSavedSessions, onGoToModels, onResimuler }) => {
+const LabSessions = ({ savedSessions = [], setSavedSessions, onGoToModels, onResimuler, onExtractBelief }) => {
   const [customFrameworks] = useLocalStorage('lab_custom_frameworks', []);
   const [expandedIds,   setExpandedIds]   = useState(() => new Set());
   const [confirmDelete, setConfirmDelete] = useState(null);
@@ -292,7 +292,7 @@ const LabSessions = ({ savedSessions = [], setSavedSessions, onGoToModels, onRes
                         : 'bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-700'
                     }`} />
 
-                    <div className={`rounded-2xl border overflow-hidden shadow-sm transition-all ${isLatest ? 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900' : 'border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50'}`}>
+                    <div id={`session-${session.id}`} className={`rounded-2xl border overflow-hidden shadow-sm transition-all ${isLatest ? 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900' : 'border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50'}`}>
 
                       <div className="flex items-center gap-2 px-4 py-3">
                         <button type="button" onClick={() => toggleExpand(session.id)}
@@ -331,6 +331,15 @@ const LabSessions = ({ savedSessions = [], setSavedSessions, onGoToModels, onRes
                           </div>
                           <ChevronDown size={14} className={`text-slate-400 dark:text-slate-500 shrink-0 transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`} />
                         </button>
+
+                        {/* Bouton Extraire une croyance */}
+                        {onExtractBelief && (
+                          <button type="button" onClick={() => onExtractBelief(session)}
+                            title="Extraire une croyance limitante depuis cette réflexion"
+                            className="cursor-pointer flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-black uppercase tracking-widest rounded-lg border border-purple-200 dark:border-purple-800/50 bg-purple-50 dark:bg-purple-900/20 text-purple-600 dark:text-purple-400 hover:bg-purple-100 dark:hover:bg-purple-900/40 transition-all shrink-0 active:scale-95">
+                            <ShieldAlert size={11} strokeWidth={2.5} /> Croyance
+                          </button>
+                        )}
 
                         {/* Bouton Re-simuler */}
                         {onResimuler && !isOrphan && (
@@ -403,7 +412,7 @@ const LabSessions = ({ savedSessions = [], setSavedSessions, onGoToModels, onRes
 
                             {isResim && parentSession && (
                               <div className="flex items-center gap-2 text-[10px] text-slate-400 dark:text-slate-500 transition-colors">
-                                <CornerDownRight size={11} /> Re-simulation de la session du {parentSession.date}
+                                <CornerDownRight size={11} /> Re-simulation de la réflexion du {parentSession.date}
                               </div>
                             )}
 

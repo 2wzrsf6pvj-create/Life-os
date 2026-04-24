@@ -51,7 +51,7 @@ export const HealthCard = ({ data = {}, weightStart = 85, weightTarget = 75 }) =
           </div>
           {/* DARK MODE : Les jauges de progression s'adaptent */}
           <div className="h-1.5 w-full bg-white dark:bg-slate-800/50 rounded-full overflow-hidden transition-colors duration-300">
-            <div className="h-full bg-red-700 dark:bg-red-500 rounded-full transition-all duration-1000" style={{ width: `${workoutProgress}%` }} />
+            <div className="h-full bg-red-700 dark:bg-red-500 rounded-full transition-all duration-500" style={{ width: `${workoutProgress}%` }} />
           </div>
         </div>
       </div>
@@ -63,7 +63,7 @@ export const HealthCard = ({ data = {}, weightStart = 85, weightTarget = 75 }) =
           <span className="text-xs font-bold text-red-700 dark:text-red-400 transition-colors duration-300">{calories} / {targetCalories}</span>
         </div>
         <div className="h-1.5 w-full bg-slate-100 dark:bg-slate-800/50 rounded-full overflow-hidden mb-2 transition-colors duration-300">
-          <div className="h-full bg-red-600 dark:bg-red-500 rounded-full transition-all duration-1000" style={{ width: `${caloriesProgress}%` }} />
+          <div className="h-full bg-red-600 dark:bg-red-500 rounded-full transition-all duration-500" style={{ width: `${caloriesProgress}%` }} />
         </div>
         <div className="flex justify-between text-[10px] font-medium text-slate-500 dark:text-slate-400 transition-colors duration-300">
           <span className="flex items-center gap-1">🥩 Prot: <strong className="text-slate-700 dark:text-slate-200 transition-colors duration-300">{protein} / {targetProtein}g</strong></span>

@@ -47,7 +47,8 @@ const loadResults = (query) => {
 
   // Sites (Tools)
   try {
-    const tools = JSON.parse(localStorage.getItem('life_os_tools_v1') || '[]');
+    // Clé v2 (v1 était orpheline — useToolsEngine écrit en v2 depuis un moment)
+    const tools = JSON.parse(localStorage.getItem('life_os_tools_v2') || '[]');
     tools.forEach(t => {
       if ((t.name || '').toLowerCase().includes(q) || (t.desc || '').toLowerCase().includes(q) || (t.url || '').toLowerCase().includes(q)) {
         res.push({ id: `tool_${t.id}`, type: 'Site', icon: Globe, color: 'text-emerald-500', bg: 'bg-emerald-50 dark:bg-emerald-900/20', title: t.name, detail: t.url || '', path: '/tools', href: t.url ? (t.url.startsWith('http') ? t.url : `https://${t.url}`) : null });

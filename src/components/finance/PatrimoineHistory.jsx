@@ -3,9 +3,11 @@ import {
   ChevronLeft, Download, Building2, TrendingUp, TrendingDown,
   Calendar, BarChart2, X, ShoppingCart, ArrowUpDown,
 } from 'lucide-react';
-import { formatPrice, toNum } from '../../utils/helpers';
+import { formatPrice, toNum } from '../../lib/helpers';
 import { useLocalStorage }    from '../../hooks/useLocalStorage';
-import { downloadCSV }        from '../../utils/finance';
+import { useCloudSyncedValue } from '../../hooks/useCloudSyncedValue';
+import { assetTransactionsSync } from '../../lib/financeCloudSync';
+import { downloadCSV }        from '../../lib/finance';
 import { STORAGE_KEYS }       from '../../constants/storageKeys';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -228,7 +230,7 @@ NetWorthChart.displayName = 'NetWorthChart';
 const PatrimoineHistory = ({ setActiveView, assets = [] }) => {
 
   // ── Données ──────────────────────────────────────────────────────────────
-  const [transactions] = useLocalStorage(STORAGE_KEYS.TRANSACTIONS_PATRIMOINE, []);
+  const [transactions] = useCloudSyncedValue(STORAGE_KEYS.TRANSACTIONS_PATRIMOINE, [], assetTransactionsSync);
 
   // Snapshots mensuels (Finance.jsx écrit via localStorage.setItem directement)
   const snapshots = useMemo(() => {

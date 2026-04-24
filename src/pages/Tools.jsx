@@ -10,7 +10,7 @@ import ToolForm          from '../components/tools/ToolForm';
 import ToolCard          from '../components/tools/ToolCard';
 import ToolToolbar       from '../components/tools/ToolToolbar';
 import VisitHistoryPanel from '../components/tools/VisitHistoryPanel';
-import { getCategoryEmoji, GENERAL_CATEGORIES } from '../utils/emojiDB';
+import { getCategoryEmoji, GENERAL_CATEGORIES } from '../data/emojiDB';
 import {
   useToolsEngine, MAX_TOOLS,
   CREATOR_CATEGORIES, CREATOR_CATEGORY_EMOJIS,
@@ -296,7 +296,7 @@ const Tools = () => {
 
   return (
     <div
-      className="min-h-screen bg-[#F8FAFC] dark:bg-slate-950 text-slate-800 dark:text-slate-200 font-sans p-4 md:p-8 relative transition-colors duration-500"
+      className="min-h-screen bg-[#F8FAFC] dark:bg-slate-950 text-slate-800 dark:text-slate-200 font-sans p-4 md:p-8 relative transition-colors duration-500 animate-in fade-in slide-in-from-bottom-2 duration-300"
       translate="no"
     >
       <div className="fixed inset-0 z-0 pointer-events-none opacity-40 dark:hidden bg-[radial-gradient(#CBD5E1_1px,transparent_1px)] bg-[size:24px_24px]" />

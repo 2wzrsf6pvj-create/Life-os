@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { Eye, EyeOff, Trash2, Check, X, AlertCircle, Edit2, Save, Plus, Tag, Search, Eraser } from 'lucide-react';
+import { Eye, EyeOff, Trash2, Check, X, AlertCircle, Edit2, Save, Plus, Tag, Search, Eraser, BrainCircuit } from 'lucide-react';
 
 const DojoManage = ({ flashcards = [], setFlashcards }) => {
   const [filterTag,       setFilterTag]       = useState('all');
@@ -331,6 +331,12 @@ const DojoManage = ({ flashcards = [], setFlashcards }) => {
               </div>
               <div className="font-bold text-slate-900 dark:text-white mb-2 pr-24">{card.front}</div>
               <div className="text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/50 p-3 rounded-xl border border-slate-100 dark:border-slate-700 text-xs truncate">{card.back}</div>
+              {card.source && (
+                <div className="mt-2 text-[9px] font-bold text-slate-400 dark:text-slate-500 flex items-center gap-1">
+                  <BrainCircuit size={10} strokeWidth={2.5} />
+                  <span className="truncate">{card.source}</span>
+                </div>
+              )}
               <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800 text-[10px] font-bold flex justify-between items-center uppercase tracking-wider">
                 <span className="text-slate-400 dark:text-slate-500">Niv.{card.level||1}/7 <span className="opacity-50 mx-1">•</span> EF:{card.easeFactor?.toFixed(1)||'2.5'}</span>
                 <span className={`flex items-center gap-1 ${reviewStatus.isDue && !card.suspended ? 'text-red-500 dark:text-red-400 font-black' : 'text-slate-400'}`}>

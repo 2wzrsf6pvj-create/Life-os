@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 
-const KanbanColumn = ({ title, count, children, stageId, onDropCard }) => {
+const KanbanColumn = ({ title, count, children, stageId, onDropCard, emptyLabel = 'Aucune carte' }) => {
 
   // Fix #1 : État pour le feedback visuel pendant le drag
   const [isDragOver, setIsDragOver] = useState(false);
@@ -29,8 +29,8 @@ const KanbanColumn = ({ title, count, children, stageId, onDropCard }) => {
   return (
     <div className="flex flex-col h-full">
       <div className="flex justify-between items-center mb-4 px-1">
-        <h3 className="font-bold text-slate-700 uppercase tracking-wide text-xs">{title}</h3>
-        <span className="bg-white text-slate-500 text-[10px] font-bold px-2 py-0.5 rounded-full border border-slate-200 shadow-sm">{count}</span>
+        <h3 className="font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wide text-xs transition-colors">{title}</h3>
+        <span className="bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-300 text-[10px] font-bold px-2 py-0.5 rounded-full border border-slate-200 dark:border-slate-700 shadow-sm transition-colors">{count}</span>
       </div>
 
       {/* Zone de réception du Drag & Drop */}
@@ -41,8 +41,8 @@ const KanbanColumn = ({ title, count, children, stageId, onDropCard }) => {
         onDrop={handleDrop}
         className={`rounded-2xl p-2 flex-1 space-y-3 overflow-y-auto border-2 transition-all duration-200 ${
           isDragOver
-            ? 'border-indigo-300 bg-indigo-50/50 scale-[1.01]'
-            : 'border-transparent bg-slate-100/50 hover:border-slate-200/50'
+            ? 'border-indigo-300 dark:border-indigo-500/60 bg-indigo-50/50 dark:bg-indigo-900/20 scale-[1.01]'
+            : 'border-transparent bg-slate-100/50 dark:bg-slate-900/40 hover:border-slate-200/50 dark:hover:border-slate-700/40'
         }`}
       >
         {/* Fix #2 : Message état vide */}
@@ -51,8 +51,8 @@ const KanbanColumn = ({ title, count, children, stageId, onDropCard }) => {
             <div className={`text-2xl transition-opacity duration-200 ${isDragOver ? 'opacity-100' : 'opacity-30'}`}>
               📥
             </div>
-            <p className="text-xs font-bold text-slate-400">
-              {isDragOver ? 'Relâchez ici' : 'Aucune carte'}
+            <p className="text-xs font-bold text-slate-400 dark:text-slate-500 transition-colors">
+              {isDragOver ? 'Relâchez ici' : emptyLabel}
             </p>
           </div>
         ) : (

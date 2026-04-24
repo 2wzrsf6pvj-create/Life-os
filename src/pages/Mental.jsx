@@ -1,5 +1,5 @@
 import { ICONS } from '../utils/icons';
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 
 import MentalDashboard from '../components/mental/MentalDashboard';
@@ -9,36 +9,16 @@ import Dojo from '../components/mental/Dojo';
 import Lab from '../components/mental/Lab';
 import Garden from '../components/mental/garden/Garden';
 import ConfirmModal from '../components/mental/ConfirmModal';
+import { useLocalStorage } from '../hooks/useLocalStorage';
+import { useModulePalette } from '../hooks/useModulePalette';
+import { usePomodoro } from '../hooks/usePomodoro';
 
 const {
   Brain, ChevronLeft, BookOpen, PenTool, Target, FlaskConical, TreePine, LayoutDashboard, ChevronDown,
 } = ICONS;
-const useLocalStorage = (key, initialValue) => {
-  const [storedValue, setStoredValue] = useState(() => {
-    try {
-      const item = window.localStorage.getItem(key);
-      return item ? JSON.parse(item) : initialValue;
-    } catch (error) { return initialValue; }
-  });
-  const setValue = useCallback((value) => {
-    try {
-      setStoredValue(prev => {
-        const valueToStore = value instanceof Function ? value(prev) : value;
-        window.localStorage.setItem(key, JSON.stringify(valueToStore));
-        return valueToStore;
-      });
-    } catch (error) { console.error(error); }
-  }, [key]);
-  return [storedValue, setValue];
-};
-
-const SOUNDS = {
-  rain:  'https://cdn.pixabay.com/download/audio/2021/08/04/audio_0625c1539c.mp3',
-  cafe:  'https://cdn.pixabay.com/download/audio/2021/08/09/audio_d08dc9791d.mp3',
-  waves: 'https://cdn.pixabay.com/download/audio/2022/02/07/audio_651a5c6d59.mp3',
-};
 
 const Mental = () => {
+  const palette = useModulePalette('mental');
   const [searchParams, setSearchParams] = useSearchParams();
   const [activeView, setActiveView] = useState(searchParams.get('tab') || 'dashboard');
 
@@ -51,9 +31,8 @@ const Mental = () => {
   const [flashcards,     setFlashcards]      = useLocalStorage('mental_flashcards',        []);
   const [beliefs,        setBeliefs]         = useLocalStorage('mental_beliefs',           [{ id: 1, limiting: "Je ne suis pas prêt.", empowering: "J'apprends en faisant." }]);
   const [gardenNotes,    setGardenNotes]     = useLocalStorage('mental_garden',            []);
-  const [mood,           setMood]            = useLocalStorage('mental_mood',              '😁');
+  const [mood]                                = useLocalStorage('mental_mood',              '😁');
   const [inboxItems,     setInboxItems]      = useLocalStorage('mental_inbox',             []);
-  const [deepWorkSeconds, setDeepWorkSeconds]= useLocalStorage('mental_deepwork_seconds',  0);
   const [trainings,       setTrainings]       = useLocalStorage('mental_trainings',           []);
   const [weeklyGoal,      setWeeklyGoal]      = useLocalStorage('mental_weekly_goal',       { chapters: 3, books: 1, flashcards: 10 });
   const [dashboardVisible, setDashboardVisible] = useLocalStorage('dashboard_visible',        { weekly: true, inbox: true, lab: true, journal: true, timer: true });
@@ -61,99 +40,18 @@ const Mental = () => {
   const [brainDumpInput,   setBrainDumpInput]   = useState('');
   const [showArchiveModal, setShowArchiveModal] = useState(false);
 
-  // ─── AUDIO ───────────────────────────────────────────────────────────────
-  const [activeSound, setActiveSound] = useState(null);
-  const audioPlayerRef = useRef(null);
-
-  useEffect(() => {
-    audioPlayerRef.current = new Audio();
-    audioPlayerRef.current.loop = true;
-    return () => {
-      if (audioPlayerRef.current) {
-        audioPlayerRef.current.pause();
-        audioPlayerRef.current = null;
-      }
-    };
-  }, []);
-
-  const toggleSound = useCallback((soundKey) => {
-    if (!audioPlayerRef.current) return;
-    if (activeSound === soundKey) {
-      audioPlayerRef.current.pause();
-      setActiveSound(null);
-    } else {
-      audioPlayerRef.current.pause();
-      audioPlayerRef.current.src = SOUNDS[soundKey];
-      audioPlayerRef.current.play()
-        .then(() => setActiveSound(soundKey))
-        .catch(err => { console.warn('Lecture bloquée :', err); setActiveSound(null); });
-    }
-  }, [activeSound]);
-
-  // ─── TIMER ───────────────────────────────────────────────────────────────
-  const [timeLeft,       setTimeLeft]       = useState(25 * 60);
-  const [isTimerRunning, setIsTimerRunning] = useState(false);
-  const expectedEndTimeRef = useRef(null);
-  // FIX — ref qui mémorise si le timer tournait au render précédent.
-  // Sans elle, expectedEndTimeRef est recalculé à chaque tick (timeLeft est
-  // une dépendance du useEffect), ce qui annule la correction de drift.
-  // Avec elle, expectedEndTimeRef n'est recalculé qu'au démarrage/reprise.
-  const wasRunningRef = useRef(false);
+  // ─── POMODORO ────────────────────────────────────────────────────────────
+  // Hook central qui gère timer + cycles + sessions + settings (voir usePomodoro).
+  const pomodoro = usePomodoro();
 
   // Guard navigation si timer actif
   useEffect(() => {
-    const handleBeforeUnload = (e) => { if (isTimerRunning) { e.preventDefault(); e.returnValue = ''; } };
+    const handleBeforeUnload = (e) => { if (pomodoro.isRunning) { e.preventDefault(); e.returnValue = ''; } };
     window.addEventListener('beforeunload', handleBeforeUnload);
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
-  }, [isTimerRunning]);
-
-  useEffect(() => {
-    let interval = null;
-    if (isTimerRunning && timeLeft > 0) {
-      // FIX — ne recalculer expectedEndTimeRef que lors d'un vrai démarrage/reprise,
-      // pas à chaque tick. Avant ce fix, timeLeft changeait chaque seconde →
-      // l'effet re-tournait → expectedEndTimeRef se réinitialisait → drift infini.
-      if (!wasRunningRef.current) {
-        expectedEndTimeRef.current = Date.now() + timeLeft * 1000;
-      }
-      wasRunningRef.current = true;
-
-      interval = setInterval(() => {
-        const now      = Date.now();
-        const distance = expectedEndTimeRef.current - now;
-
-        if (distance <= 0) {
-          clearInterval(interval);
-          setIsTimerRunning(false);
-          setTimeLeft(0);
-        } else {
-          setTimeLeft(Math.ceil(distance / 1000));
-        }
-
-        setDeepWorkSeconds(prev => {
-          const next = prev + 1;
-          const h = Math.floor(next / 3600);
-          const m = Math.floor((next % 3600) / 60);
-          const formatted = h > 0 ? `${h}h${m < 10 ? '0' : ''}${m}` : `${m} min`;
-          localStorage.setItem('mental_deepwork', JSON.stringify(formatted));
-          return next;
-        });
-      }, 1000);
-    } else {
-      // Timer arrêté ou pausé → réinitialiser le flag pour la prochaine reprise
-      wasRunningRef.current = false;
-      if (timeLeft === 0) setIsTimerRunning(false);
-    }
-    return () => clearInterval(interval);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isTimerRunning, timeLeft, setDeepWorkSeconds]);
+  }, [pomodoro.isRunning]);
 
   const formatTime = (s) => `${Math.floor(s / 60)}:${s % 60 < 10 ? '0' : ''}${s % 60}`;
-  const formatDeepWork = (s) => {
-    const h = Math.floor(s / 3600);
-    const m = Math.floor((s % 3600) / 60);
-    return h > 0 ? `${h}h${m < 10 ? '0' : ''}${m}` : `${m} min`;
-  };
 
   // ─── INBOX ───────────────────────────────────────────────────────────────
   const addInboxItem = useCallback((e) => {
@@ -189,11 +87,23 @@ const Mental = () => {
       setJournalEntries(j => [{ id: Date.now(), date: todayString, title: 'Bilan de Clôture', content, mood, type: 'daily_review' }, ...j]);
       return [];
     });
-    setDeepWorkSeconds(0);
-    localStorage.removeItem('mental_deepwork');
     setShowArchiveModal(false);
     setActiveView('journal');
-  }, [mood, setInboxItems, setJournalEntries, setDeepWorkSeconds]);
+  }, [mood, setInboxItems, setJournalEntries]);
+
+  // ─── PONT JOURNAL → JARDIN ──────────────────────────────────────────────
+  // Crée une note Garden à partir d'une entrée Journal et bascule la vue vers
+  // le Jardin pour permettre à l'utilisateur d'enrichir immédiatement la note.
+  const extractToGarden = useCallback((entry) => {
+    setGardenNotes(prev => [{
+      id: Date.now(),
+      title: entry.title || 'Extrait du journal',
+      content: entry.content || '',
+      status: 'seed',
+      tags: '',
+    }, ...prev]);
+    setActiveView('garden');
+  }, [setGardenNotes, setActiveView]);
 
   // ─── NAV ─────────────────────────────────────────────────────────────────
   const cardsToReviewCount = flashcards.filter(card => card.nextReview <= Date.now()).length;
@@ -202,10 +112,10 @@ const Mental = () => {
   const TABS = [
     { id: 'dashboard', icon: LayoutDashboard, label: 'Synthèse',       count: null,                  color: 'text-purple-600 dark:text-purple-400', bg: 'bg-purple-50 dark:bg-purple-900/20'  },
     { id: 'garden',    icon: TreePine,         label: 'Le Jardin',      count: gardenNotes.length,    color: 'text-emerald-600 dark:text-emerald-400', bg: 'bg-emerald-50 dark:bg-emerald-900/20' },
-    { id: 'library',   icon: BookOpen,         label: 'La Matrice',     count: library.length,        color: 'text-blue-600 dark:text-blue-400',    bg: 'bg-blue-50 dark:bg-blue-900/20'    },
+    { id: 'library',   icon: BookOpen,         label: 'L\'Atelier',     count: library.length,        color: 'text-blue-600 dark:text-blue-400',    bg: 'bg-blue-50 dark:bg-blue-900/20'    },
     { id: 'journal',   icon: PenTool,          label: 'Journal Intime', count: null,                  color: 'text-slate-600 dark:text-slate-400',   bg: 'bg-slate-100 dark:bg-slate-800'  },
     { id: 'dojo',      icon: Target,           label: 'Dojo',           count: cardsToReviewCount, alert: cardsToReviewCount > 0, color: 'text-rose-600 dark:text-rose-400', bg: 'bg-rose-50 dark:bg-rose-900/20' },
-    { id: 'lab',       icon: FlaskConical,     label: 'Laboratoire',    count: null,                  color: 'text-indigo-600 dark:text-indigo-400',  bg: 'bg-indigo-50 dark:bg-indigo-900/20'  },
+    { id: 'lab',       icon: FlaskConical,     label: 'Le Laboratoire', count: null,                  color: 'text-indigo-600 dark:text-indigo-400',  bg: 'bg-indigo-50 dark:bg-indigo-900/20'  },
   ];
 
   const activeTab  = TABS.find(t => t.id === activeView) || TABS[0];
@@ -219,7 +129,7 @@ const Mental = () => {
   }, []);
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] dark:bg-slate-950 text-slate-800 dark:text-slate-200 font-sans relative selection:bg-purple-200 dark:selection:bg-purple-900/50 transition-colors duration-150" translate="no">
+    <div data-theme={palette} className="min-h-screen bg-[#F8FAFC] dark:bg-slate-950 text-slate-800 dark:text-slate-200 font-sans relative selection:bg-purple-200 dark:selection:bg-purple-900/50 transition-colors duration-150" translate="no">
       <div className="fixed inset-0 z-0 pointer-events-none opacity-40 dark:hidden transition-opacity duration-150 bg-[radial-gradient(#CBD5E1_1px,transparent_1px)] bg-[size:24px_24px]" />
       <div className="fixed inset-0 z-0 pointer-events-none hidden dark:block opacity-40 transition-opacity duration-150 bg-[radial-gradient(#1E293B_1px,transparent_1px)] bg-[size:24px_24px]" />
 
@@ -247,7 +157,7 @@ const Mental = () => {
               </div>
               <div>
                 <h1 className="text-2xl font-black text-slate-900 dark:text-white uppercase tracking-widest leading-none transition-colors">Mental</h1>
-                <p className="text-[10px] font-bold text-slate-400 dark:text-slate-500 tracking-wider transition-colors">Dashboard Cognitif</p>
+                <p className="text-[10px] font-bold text-slate-400 dark:text-slate-500 tracking-wider transition-colors">OS Cognitif</p>
               </div>
             </div>
           </div>
@@ -288,7 +198,7 @@ const Mental = () => {
                         style={{ animationDelay: `${i * 30}ms` }}
                         className={`w-full flex items-center justify-between px-4 py-3.5 rounded-2xl text-xs uppercase tracking-widest font-black transition-all duration-200 animate-in fade-in slide-in-from-right-2 active:scale-95 cursor-pointer ${
                           isActive
-                            ? `${tab.bg} ${tab.color} shadow-sm`
+                            ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white shadow-sm'
                             : 'text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white hover:pl-6'
                         }`}
                       >
@@ -301,7 +211,7 @@ const Mental = () => {
                             tab.alert
                               ? 'bg-rose-50 dark:bg-rose-900/30 text-rose-600 dark:text-rose-400 animate-pulse border border-rose-200 dark:border-rose-800/50'
                               : isActive
-                                ? 'bg-white dark:bg-slate-800 text-purple-600 dark:text-purple-400 border border-purple-100 dark:border-purple-800/50 shadow-sm'
+                                ? 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 shadow-sm'
                                 : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700'
                           }`}>
                             {tab.count}
@@ -322,21 +232,18 @@ const Mental = () => {
             {activeView === 'dashboard' && <MentalDashboard
               flashcards={flashcards} gardenNotes={gardenNotes} journalEntries={journalEntries}
               beliefs={beliefs} library={library} trainings={trainings}
-              mood={mood} setMood={setMood}
-              activeSound={activeSound} toggleSound={toggleSound}
               inboxItems={inboxItems} brainDumpInput={brainDumpInput} setBrainDumpInput={setBrainDumpInput}
               addInboxItem={addInboxItem} deleteInboxItem={deleteInboxItem}
               plantToGarden={plantToGarden} archiveDay={archiveDay}
-              isTimerRunning={isTimerRunning} setIsTimerRunning={setIsTimerRunning}
-              timeLeft={timeLeft} setTimeLeft={setTimeLeft}
-              formatTime={formatTime} formatDeepWork={formatDeepWork} deepWorkSeconds={deepWorkSeconds}
+              pomodoro={pomodoro}
+              formatTime={formatTime}
               weeklyGoal={weeklyGoal} setWeeklyGoal={setWeeklyGoal}
               dashboardVisible={dashboardVisible} setDashboardVisible={setDashboardVisible}
               setActiveView={setActiveView}
             />}
             {activeView === 'garden'    && <Garden    gardenNotes={gardenNotes}   setGardenNotes={setGardenNotes} />}
             {activeView === 'library'   && <Library   library={library} setLibrary={setLibrary} flashcards={flashcards} setFlashcards={setFlashcards} trainings={trainings} setTrainings={setTrainings} />}
-            {activeView === 'journal'   && <Journal   journalEntries={journalEntries} setJournalEntries={setJournalEntries} />}
+            {activeView === 'journal'   && <Journal   journalEntries={journalEntries} setJournalEntries={setJournalEntries} onExtractToGarden={extractToGarden} />}
             {activeView === 'dojo'      && <Dojo      flashcards={flashcards}     setFlashcards={setFlashcards} />}
             {activeView === 'lab'       && <Lab       beliefs={beliefs}           setBeliefs={setBeliefs} />}
           </div>

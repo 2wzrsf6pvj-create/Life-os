@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Check, Trash2, Smartphone, RefreshCw, X } from 'lucide-react';
-import { getMaintenanceDueStatus as getDueStatus } from '../../utils/dueStatus';
+import { getMaintenanceDueStatus as getDueStatus } from '../../lib/dueStatus';
 
 const Maintenance = ({ maintenance, setMaintenance, setEditingItem }) => {
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);

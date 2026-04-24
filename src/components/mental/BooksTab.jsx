@@ -1,17 +1,17 @@
 import { ICONS } from '../../utils/icons';
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import { useLocalStorage } from '../../hooks/useSkillsEngine';
+import { Link } from 'react-router-dom';
+import { useLocalStorage } from '../../hooks/useLocalStorage';
+import Dropdown from '../shared/LearningDropdown';
+import { genLearningId as genId } from '../../lib/learningShared';
+import { reconcileLinkedDomain, resolveItemTag } from '../../lib/learningTaxonomy';
 
 const {
   Search, LayoutGrid, List, Plus, Sparkles, X, Target, Trash2,
   BookOpen, Edit3, Zap, Check, Loader2, AlertCircle, Filter, ChevronDown,
+  Download,
 } = ICONS;
 
-const genId = () => {
-  const ts = Date.now();
-  const rand = Math.floor(Math.random() * 999999);
-  return ts * 1000000 + rand;
-};
 
 const _booksCache = new Map();
 
@@ -53,78 +53,25 @@ const BOOK_CATEGORIES = [
 ];
 
 // ── Composant Dropdown réutilisable ──────────────────────────────────────────
-const Dropdown = ({ value, onChange, options, icon: IconComp, prefix = '' }) => {
-  const [open, setOpen] = useState(false);
-  const ref = useRef(null);
-
-  useEffect(() => {
-    const handler = e => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
-    document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
-  }, []);
-
-  const current = options.find(o => o.value === value) ?? options[0];
-
-  return (
-    <div ref={ref} className="relative">
-      <button
-        type="button"
-        onClick={() => setOpen(v => !v)}
-        className={`flex items-center gap-2 px-3 py-2 rounded-xl border text-xs font-bold transition-all cursor-pointer select-none ${
-          open
-            ? 'bg-purple-600 text-white border-purple-600 shadow-sm'
-            : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-purple-300 dark:hover:border-purple-500'
-        }`}
-      >
-        {IconComp && <IconComp size={12} className={open ? 'text-white' : 'text-slate-400 dark:text-slate-500'} />}
-        {prefix && <span className={`font-bold ${open ? 'text-purple-200' : 'text-slate-400 dark:text-slate-500'}`}>{prefix}</span>}
-        <span className="max-w-28 truncate">{current.label}</span>
-        {current.count !== undefined && (
-          <span className={`text-[9px] font-black px-1.5 py-0.5 rounded-full ${open ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'}`}>
-            {current.count}
-          </span>
-        )}
-        <ChevronDown size={13} className={`transition-transform duration-200 shrink-0 ${open ? 'rotate-180 text-white' : 'text-slate-400 dark:text-slate-500'}`} />
-      </button>
-
-      {open && (
-        <div className="absolute top-full mt-1.5 left-0 z-50 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl overflow-hidden animate-in fade-in slide-in-from-top-2 duration-150 min-w-44">
-          {options.map(opt => (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() => { onChange(opt.value); setOpen(false); }}
-              className={`w-full flex items-center gap-2.5 px-4 py-2.5 text-xs font-bold text-left transition-colors cursor-pointer ${
-                opt.value === value
-                  ? 'bg-purple-50 dark:bg-purple-900/20 text-purple-700 dark:text-purple-300'
-                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
-              }`}
-            >
-              {opt.icon && <span className="w-4 h-4 flex items-center justify-center shrink-0">{opt.icon}</span>}
-              <span className="flex-1">{opt.label}</span>
-              {opt.count !== undefined && (
-                <span className={`text-[9px] font-black px-1.5 py-0.5 rounded-full shrink-0 ${
-                  opt.value === value
-                    ? 'bg-purple-100 dark:bg-purple-800/40 text-purple-600 dark:text-purple-300'
-                    : 'bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500'
-                }`}>{opt.count}</span>
-              )}
-              {opt.value === value && (
-                <span className="w-1.5 h-1.5 rounded-full bg-purple-500 shrink-0" />
-              )}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-};
-
 const BooksTab = ({ library, setLibrary, setFlashcards, flashcards }) => {
   const [viewMode,    setViewMode]    = useLocalStorage('life_os_library_view', 'grid');
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter,setStatusFilter]= useState('Tout');
   const [sortKey,      setSortKey]      = useState('recent');
+
+  // Lecture des domaines Knowledge pour afficher les liaisons inverses
+  // (pour chaque livre : quels domaines le référencent via linkedBookIds)
+  const [knowledgeDomains] = useLocalStorage('life_os_knowledge_v1', []);
+  const linkedDomainsByBookId = useMemo(() => {
+    const map = new Map();
+    (knowledgeDomains || []).forEach(d => {
+      (d.linkedBookIds || []).forEach(bookId => {
+        if (!map.has(bookId)) map.set(bookId, []);
+        map.get(bookId).push({ id: d.id, title: d.title });
+      });
+    });
+    return map;
+  }, [knowledgeDomains]);
 
   // Formulaire
   const [isFormOpen,        setIsFormOpen]        = useState(false);
@@ -135,7 +82,7 @@ const BooksTab = ({ library, setLibrary, setFlashcards, flashcards }) => {
   const [searchDone,        setSearchDone]        = useState(false);
   const [searchError,       setSearchError]       = useState(null);
   const [currentBook,       setCurrentBook]       = useState({
-    id: null, title: '', author: '', tag: '', status: 'À lire',
+    id: null, title: '', author: '', tag: '', linkedDomainId: null, status: 'À lire',
     summary: '', cover: '', action: '', coverFromApi: false,
   });
   const [confirmDeleteBookId, setConfirmDeleteBookId] = useState(null);
@@ -225,7 +172,7 @@ const BooksTab = ({ library, setLibrary, setFlashcards, flashcards }) => {
 
   // ── Handlers ───────────────────────────────────────────────────────────────
   const openAddBookForm = () => {
-    setCurrentBook({ id: null, title: '', author: '', tag: '', status: 'À lire', summary: '', cover: '', action: '', coverFromApi: false });
+    setCurrentBook({ id: null, title: '', author: '', tag: '', linkedDomainId: null, status: 'À lire', summary: '', cover: '', action: '', coverFromApi: false });
     setShowCustomTag(false);
     setFormMode('add'); setBookSearchQuery(''); setBookSearchResults([]); setSearchDone(false); setIsFormOpen(true);
   };
@@ -236,15 +183,47 @@ const BooksTab = ({ library, setLibrary, setFlashcards, flashcards }) => {
   const saveBook = () => {
     if (!currentBook.title.trim()) return;
     if (formMode === 'add') {
-      setLibrary(prev => [{ ...currentBook, id: genId() }, ...prev]);
+      const now = Date.now();
+      setLibrary(prev => [{ ...currentBook, id: genId(), createdAt: now, lastActivity: now }, ...prev]);
       showToast('Livre ajouté à la bibliothèque');
     } else {
-      setLibrary(prev => prev.map(b => b.id === currentBook.id ? currentBook : b));
+      setLibrary(prev => prev.map(b => b.id === currentBook.id ? { ...currentBook, lastActivity: Date.now() } : b));
       showToast('Modifications enregistrées');
     }
     setIsFormOpen(false);
   };
   const deleteBook = (id) => { setLibrary(prev => prev.filter(b => b.id !== id)); setConfirmDeleteBookId(null); showToast('Livre supprimé.', 'error'); };
+
+  const exportBook = (book) => {
+    const lines = [];
+    lines.push(`# ${book.title}`);
+    if (book.author) lines.push(`**Auteur** : ${book.author}  `);
+    if (book.tag)    lines.push(`**Catégorie** : ${book.tag}  `);
+    if (book.status) lines.push(`**Statut** : ${book.status}  `);
+    const linked = linkedDomainsByBookId.get(book.id);
+    if (linked?.length) lines.push(`**Domaines Knowledge** : ${linked.map(d => d.title).join(', ')}  `);
+    lines.push('');
+    if (book.summary) {
+      lines.push('## 📖 Résumé');
+      lines.push(book.summary);
+      lines.push('');
+    }
+    if (book.action) {
+      lines.push('## ⚡ Pépite');
+      lines.push(`> ${book.action}`);
+      lines.push('');
+    }
+    const content = lines.join('\n');
+    const blob = new Blob([content], { type: 'text/markdown' });
+    const url = URL.createObjectURL(blob);
+    const a = Object.assign(document.createElement('a'), {
+      href: url,
+      download: `${book.title.replace(/[^a-z0-9]/gi, '-').toLowerCase()}.md`,
+    });
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('Livre exporté en Markdown');
+  };
   const openDojoModal = (book) => {
     setDojoCard({ bookTitle: book.title, category: book.tag || 'Lecture', front: `Idée clé de : ${book.title} ?`, back: book.action || book.summary || '' });
     setDojoAdded(false); setIsDojoModalOpen(true);
@@ -269,7 +248,10 @@ const BooksTab = ({ library, setLibrary, setFlashcards, flashcards }) => {
       const order = { 'En cours': 0, 'À lire': 1, 'Lu': 2 };
       list = [...list].sort((a,b) => (order[a.status]??3) - (order[b.status]??3));
     }
-    return list; // 'recent' = ordre naturel (insertion)
+    if (sortKey === 'recent') {
+      list = [...list].sort((a,b) => (b.lastActivity ?? b.createdAt ?? 0) - (a.lastActivity ?? a.createdAt ?? 0));
+    }
+    return list;
   }, [library, searchQuery, statusFilter, sortKey]);
 
   // Compteurs par statut
@@ -361,7 +343,7 @@ const BooksTab = ({ library, setLibrary, setFlashcards, flashcards }) => {
             <div>
               <h3 className="text-lg md:text-xl font-black text-slate-900 dark:text-white flex items-center gap-2">
                 {formMode === 'add'
-                  ? <><Plus size={20} className="text-purple-500 dark:text-purple-400" /> Ajouter à la Matrice</>
+                  ? <><Plus size={20} className="text-purple-500 dark:text-purple-400" /> Ajouter à l'Atelier</>
                   : <><Edit3 size={20} className="text-purple-500 dark:text-purple-400" /> Modifier la Fiche</>}
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 font-medium">
@@ -454,7 +436,7 @@ const BooksTab = ({ library, setLibrary, setFlashcards, flashcards }) => {
                   <div className="flex flex-wrap gap-1.5">
                     {BOOK_CATEGORIES.map(cat => (
                       <button key={cat.id} type="button"
-                        onClick={() => setCurrentBook({ ...currentBook, tag: currentBook.tag === cat.id ? '' : cat.id })}
+                        onClick={() => setCurrentBook({ ...currentBook, tag: currentBook.tag === cat.id ? '' : cat.id, linkedDomainId: null })}
                         className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[10px] font-bold border transition-all cursor-pointer ${
                           currentBook.tag === cat.id
                             ? 'bg-purple-600 text-white border-purple-600 shadow-sm scale-[1.03]'
@@ -464,20 +446,39 @@ const BooksTab = ({ library, setLibrary, setFlashcards, flashcards }) => {
                       </button>
                     ))}
                   </div>
+                  {knowledgeDomains?.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 pt-0.5">
+                      <span className="text-[9px] font-black text-slate-400 dark:text-slate-500 uppercase tracking-widest self-center">Depuis Knowledge :</span>
+                      {knowledgeDomains.map(d => (
+                        <button key={d.id} type="button"
+                          onClick={() => setCurrentBook({
+                            ...currentBook,
+                            ...reconcileLinkedDomain(currentBook, d, { toggle: true }),
+                          })}
+                          className={`px-2 py-0.5 rounded-md text-[10px] font-bold border transition-all cursor-pointer ${
+                            currentBook.linkedDomainId === d.id
+                              ? 'bg-blue-600 text-white border-blue-600'
+                              : 'bg-white dark:bg-slate-900 border-blue-200 dark:border-blue-800/50 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/20'
+                          }`}>
+                          {d.title}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                   {showCustomTag ? (
                     <div className="flex items-center gap-2">
                       <input type="text" placeholder="Catégorie personnalisée…" autoFocus
                         className="flex-1 p-2 bg-slate-50 dark:bg-slate-800/50 border border-purple-200 dark:border-purple-800/40 rounded-xl text-xs font-mono text-purple-600 dark:text-purple-400 focus:bg-white dark:focus:bg-slate-900 focus:border-purple-400 outline-none transition-colors"
                         value={BOOK_CATEGORIES.find(c => c.id === currentBook.tag) ? '' : (currentBook.tag || '')}
-                        onChange={e => setCurrentBook({ ...currentBook, tag: e.target.value })} />
-                      <button type="button" onClick={() => { setShowCustomTag(false); setCurrentBook({ ...currentBook, tag: '' }); }}
+                        onChange={e => setCurrentBook({ ...currentBook, tag: e.target.value, linkedDomainId: null })} />
+                      <button type="button" onClick={() => { setShowCustomTag(false); setCurrentBook({ ...currentBook, tag: '', linkedDomainId: null }); }}
                         className="p-1.5 text-slate-400 hover:text-rose-500 transition-colors cursor-pointer">
                         <X size={13} />
                       </button>
                     </div>
                   ) : (
                     <button type="button"
-                      onClick={() => { setShowCustomTag(true); setCurrentBook({ ...currentBook, tag: '' }); }}
+                      onClick={() => { setShowCustomTag(true); setCurrentBook({ ...currentBook, tag: '', linkedDomainId: null }); }}
                       className="text-[10px] font-bold text-slate-400 hover:text-purple-500 transition-colors cursor-pointer">
                       + Catégorie personnalisée
                     </button>
@@ -596,11 +597,22 @@ const BooksTab = ({ library, setLibrary, setFlashcards, flashcards }) => {
               <div className="flex-1 min-w-0 flex flex-col">
                 <div className="flex justify-between items-start gap-1.5 mb-2">
                   {(() => {
+                    const resolvedTag = resolveItemTag(book, knowledgeDomains);
+                    const isLinked = book.linkedDomainId != null && knowledgeDomains.some(d => d.id === book.linkedDomainId);
+                    if (isLinked) {
+                      return (
+                        <Link to={`/knowledge#domain-${book.linkedDomainId}`}
+                          onClick={e => e.stopPropagation()}
+                          className="text-[10px] font-bold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/30 px-2 py-0.5 rounded border border-blue-100 dark:border-blue-800/50 truncate max-w-30 flex items-center gap-1 hover:bg-blue-100 dark:hover:bg-blue-900/50 transition-colors">
+                          <BookOpen size={10} /> {resolvedTag}
+                        </Link>
+                      );
+                    }
                     const catMeta = BOOK_CATEGORIES.find(c => c.id === book.tag);
                     return (
                       <span className="text-[10px] font-mono text-purple-600 dark:text-purple-400 bg-purple-50 dark:bg-purple-900/30 px-2 py-0.5 rounded font-bold border border-purple-100 dark:border-purple-800/50 truncate max-w-30 flex items-center gap-1">
                         {catMeta && <span className="text-xs">{catMeta.emoji}</span>}
-                        {book.tag || 'Livre'}
+                        {resolvedTag || 'Livre'}
                       </span>
                     );
                   })()}
@@ -608,6 +620,20 @@ const BooksTab = ({ library, setLibrary, setFlashcards, flashcards }) => {
                 </div>
                 <h3 className="font-black text-slate-900 dark:text-white text-sm leading-tight mb-1 line-clamp-2 group-hover:text-purple-600 dark:group-hover:text-purple-400 transition-colors">{book.title}</h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 font-medium truncate">{book.author}</p>
+                {linkedDomainsByBookId.get(book.id)?.length > 0 && (() => {
+                  const linked = linkedDomainsByBookId.get(book.id);
+                  return (
+                    <Link
+                      to={`/knowledge#domain-${linked[0].id}`}
+                      onClick={e => e.stopPropagation()}
+                      className="mt-1.5 inline-flex items-center gap-1 text-[9px] font-bold text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/20 border border-blue-100 dark:border-blue-800/50 hover:bg-blue-100 dark:hover:bg-blue-900/40 rounded-md px-1.5 py-0.5 transition-colors"
+                      title={`Ouvrir dans Knowledge : ${linked.map(d => d.title).join(', ')}`}
+                    >
+                      <BookOpen size={9} strokeWidth={3} />
+                      {linked.length} domaine{linked.length > 1 ? 's' : ''}
+                    </Link>
+                  );
+                })()}
               </div>
             </div>
 
@@ -636,6 +662,11 @@ const BooksTab = ({ library, setLibrary, setFlashcards, flashcards }) => {
                 <Target size={13} strokeWidth={2.5} /> Vers le Dojo
               </button>
               <div className="flex gap-1.5">
+                <button type="button" onClick={e => { e.stopPropagation(); exportBook(book); }}
+                  title="Exporter en Markdown"
+                  className="p-1.5 text-slate-400 dark:text-slate-500 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-900/30 rounded-lg transition-colors cursor-pointer">
+                  <Download size={15} strokeWidth={2.5} />
+                </button>
                 <button type="button" onClick={e => { e.stopPropagation(); openEditBookForm(book); }}
                   className="p-1.5 text-slate-400 dark:text-slate-500 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-900/30 rounded-lg transition-colors cursor-pointer">
                   <Edit3 size={15} strokeWidth={2.5} />

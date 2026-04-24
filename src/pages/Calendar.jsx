@@ -6,23 +6,24 @@ import {
   RefreshCw, LogOut, AlertCircle, ArrowRight, ChevronDown,
 } from 'lucide-react';
 
-import CalendarEventModal from '../components/Calendar/CalendarEventModal';
-import CalendarMonthView  from '../components/Calendar/CalendarMonthView';
-import CalendarWeekView   from '../components/Calendar/CalendarWeekView';
-import CalendarDayView    from '../components/Calendar/CalendarDayView';
-import CalendarDayPanel   from '../components/Calendar/CalendarDayPanel';
-import CalendarTaskModal  from '../components/Calendar/CalendarTaskModal';
+import CalendarEventModal from '../components/calendar/CalendarEventModal';
+import CalendarMonthView  from '../components/calendar/CalendarMonthView';
+import CalendarWeekView   from '../components/calendar/CalendarWeekView';
+import CalendarDayView    from '../components/calendar/CalendarDayView';
+import CalendarDayPanel   from '../components/calendar/CalendarDayPanel';
+import CalendarTaskModal  from '../components/calendar/CalendarTaskModal';
 import useGoogleCalendar  from '../hooks/useGoogleCalendar';
 
 import {
   useLocalStorage, genId, toIso, parseIso, weekdayMon, eventMatchesDate,
   getCat, CATEGORIES, FR_DAYS_SHORT, FR_MONTHS, FR_MONTHS_SHORT, DEFAULT_EVENTS, exportICS,
-} from '../components/Calendar/calendarHelpers';
+} from '../components/calendar/calendarHelpers';
+import { useCalendarEvents } from '../hooks/useCalendarEvents';
 
 import {
   DAYS_OF_WEEK, calculateHours, getLogicalDate, getLogicalSortMinutes,
   isBlockActive, ICON_MAP, getDayOverrides, applyDayOverrides,
-} from '../utils/capitalHelpers';
+} from '../lib/capitalHelpers';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // CAPITAL 24H — PANNEAU SIDEBAR
@@ -390,9 +391,30 @@ const MiniCalendar = ({ year, month, today, events, onSelectDay, selectedDay, on
 // ── PAGE PRINCIPALE ──────────────────────────────────────────────────────────
 const CalendarPage = () => {
   const location = useLocation();
+  const navigate = useNavigate();
   const today    = useMemo(() => { const d = new Date(); d.setHours(0,0,0,0); return d; }, []);
 
-  const [events,      setEvents]      = useLocalStorage('life_os_calendar_events_v1', DEFAULT_EVENTS);
+  // useCalendarEvents = useLocalStorage + sync Supabase (pull au login, push debouncé).
+  // Signature identique à useLocalStorage, donc le reste du composant est intouché.
+  const [storedEvents, setEvents]     = useCalendarEvents(DEFAULT_EVENTS);
+  // Deals Career avec dueDate → events virtuels (lecture seule, ne pas persister).
+  const [dealsRaw] = useLocalStorage('life_os_deals_v1', []);
+  const dealEvents = useMemo(() => {
+    return (dealsRaw || [])
+      .filter(d => d && !d.archived && d.dueDate)
+      .map(d => ({
+        id: `deal_${d.id}`,
+        title: `📎 ${d.name}`,
+        date: d.dueDate,
+        category: 'perso',
+        recurrence: 'none',
+        reminder: false,
+        note: d.nextAction || '',
+        _isDeal: true,
+        _dealId: d.id,
+      }));
+  }, [dealsRaw]);
+  const events = useMemo(() => [...storedEvents, ...dealEvents], [storedEvents, dealEvents]);
   const [view,        setView]        = useState('month');
   const [curYear,     setCurYear]     = useState(today.getFullYear());
   const [curMonth,    setCurMonth]    = useState(today.getMonth());
@@ -453,6 +475,7 @@ const CalendarPage = () => {
   const openAdd  = (iso, time = '') => setModalData({ ev: null, prefill: { date: iso, time } });
   const openEdit = (ev, iso) => {
     if (ev._isTask) { setTaskModal(ev); return; }
+    if (ev._isDeal) { navigate('/career'); return; }
     setModalData({ ev, prefill: null });
     if (iso) { setSelectedDay(iso); setSideTab('day'); }
   };
@@ -564,7 +587,7 @@ const CalendarPage = () => {
   ];
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] dark:bg-slate-950 text-slate-800 dark:text-slate-200 font-sans p-4 md:p-8 relative selection:bg-indigo-100 dark:selection:bg-indigo-900/50 transition-colors duration-150" translate="no">
+    <div className="min-h-screen bg-[#F8FAFC] dark:bg-slate-950 text-slate-800 dark:text-slate-200 font-sans p-4 md:p-8 relative selection:bg-indigo-100 dark:selection:bg-indigo-900/50 transition-colors duration-150 animate-in fade-in slide-in-from-bottom-2 duration-300" translate="no">
       <div className="fixed inset-0 z-0 pointer-events-none opacity-40 dark:hidden bg-[radial-gradient(#CBD5E1_1px,transparent_1px)] bg-size-[24px_24px]" />
       <div className="fixed inset-0 z-0 pointer-events-none hidden dark:block opacity-25 bg-[radial-gradient(#1E293B_1px,transparent_1px)] bg-size-[24px_24px]" />
 

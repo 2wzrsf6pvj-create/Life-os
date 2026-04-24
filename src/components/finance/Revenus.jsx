@@ -3,14 +3,17 @@ import {
   TrendingUp, TrendingDown, Plus, Trash2, Wallet, Star, Zap, Repeat2,
   MoreHorizontal, X, Check, Pencil, Search, ArrowLeftRight, History, Scale,
 } from 'lucide-react';
-import { formatPrice }     from '../../utils/helpers';
-import { toNum }           from '../../utils/helpers';
+import { formatPrice }     from '../../lib/helpers';
+import { toNum }           from '../../lib/helpers';
 import { useLocalStorage } from '../../hooks/useLocalStorage';
+import { useCloudSyncedValue } from '../../hooks/useCloudSyncedValue';
+import { revenusSync, revenusHistorySync, chargesSync, subsSync } from '../../lib/financeCloudSync';
+import { useAppContext }   from '../../context/AppContext';
 import { toast }           from '../../hooks/useToast';
 import { STORAGE_KEYS } from '../../constants/storageKeys';
 // Source unique : plus de FREQUENCIES locales. revenuMonthly aliasé en
 // monthlyAmt pour minimiser les diffs sur les call sites existants.
-import { FREQUENCIES, getFreq, revenuMonthly as monthlyAmt, subMonthly, chargeMonthly } from '../../utils/finance';
+import { FREQUENCIES, getFreq, revenuMonthly as monthlyAmt, subMonthly, chargeMonthly, snapshotMonth } from '../../lib/finance';
 
 const isValid = (v) => { const n = toNum(String(v)); return !isNaN(n) && n > 0; };
 
@@ -66,19 +69,13 @@ const Revenus = ({ setActiveView }) => {
   const [editData, setEditData]   = useState({ name: '', amount: '', freq: 'monthly' });
   const [confirmId, setConfirmId] = useState(null);
 
-  const [revenus, setRevenus]       = useLocalStorage(STORAGE_KEYS.REVENUS, []);
-  const [revHistory, setRevHistory] = useLocalStorage(STORAGE_KEYS.REVENUS_HISTORY, {});
-  const [charges]                   = useLocalStorage(STORAGE_KEYS.CHARGES, []);
-  // BUG : le calcul de totalCharges ignorait `rate × CA` pour l'URSSAF.
-  // On lit désormais CA_MENSUEL pour passer par chargeMonthly(c, ca).
-  const [caMensuelRaw]              = useLocalStorage(STORAGE_KEYS.CA_MENSUEL, '');
-  const ca                          = toNum(caMensuelRaw);
-
-  // BUG CORRIGÉ 1 : 'life_os_subs_v1' → STORAGE_KEYS.SUBS ('life_os_subs_v20')
-  // L'ancienne clé ne correspondait pas à celle de useFinanceEngine
-  // → subs était toujours [] → totalCharges était faux → carte "Dépenses" à 0 €
-  // → "Reste à vivre" incorrect.
-  const [subs] = useLocalStorage(STORAGE_KEYS.SUBS, []);
+  const [revenus, setRevenus]       = useCloudSyncedValue(STORAGE_KEYS.REVENUS, [], revenusSync);
+  const [revHistory, setRevHistory] = useCloudSyncedValue(STORAGE_KEYS.REVENUS_HISTORY, {}, revenusHistorySync);
+  const [charges]                   = useCloudSyncedValue(STORAGE_KEYS.CHARGES, [], chargesSync);
+  // CA mensuel remonté en AppContext (singleton stocké dans user_profiles).
+  const { financeCaMensuel }        = useAppContext();
+  const ca                          = toNum(financeCaMensuel);
+  const [subs] = useCloudSyncedValue(STORAGE_KEYS.SUBS, [], subsSync);
 
   // BUG CORRIGÉ 4 : ref miroir pour revenus — handleDelete ne listait plus
   // `revenus` en dépendance, évitant sa recréation à chaque mutation.
@@ -127,16 +124,11 @@ const Revenus = ({ setActiveView }) => {
   // BUG CORRIGÉ 3 : snapshot mensuel — `revHistory` retiré des deps.
   // La vérification est déplacée dans le functional updater :
   // si la clé existe, on retourne `prev` (même référence) → pas de re-render
-  // → l'effet ne se relance pas deux fois.
+  // Snapshot : toujours réécrit le mois courant (pas "premier write gagne").
+  // Modifier un revenu en milieu de mois met ainsi à jour l'historique.
   useEffect(() => {
-    if (totalRevenus <= 0) return;
-    const now = new Date();
-    const key = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-    setRevHistory((prev) => {
-      if (prev[key] != null) return prev;
-      return { ...prev, [key]: Math.round(totalRevenus * 100) / 100 };
-    });
-  }, [totalRevenus, setRevHistory]); // revHistory retiré des deps
+    snapshotMonth(setRevHistory, totalRevenus);
+  }, [totalRevenus, setRevHistory]);
 
   const delta = useMemo(() => {
     const now  = new Date();
@@ -234,7 +226,7 @@ const Revenus = ({ setActiveView }) => {
         </div>
         {(historyPoints.length >= 1 || revenus.length >= 1) && (
           <button type="button"
-            onClick={() => setActiveView?.('revenus-history')}
+            onClick={() => setActiveView?.('timeline')}
             className="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold text-slate-400 dark:text-slate-500 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-900/10 border border-slate-200 dark:border-slate-700 hover:border-emerald-200 dark:hover:border-emerald-800/50 transition-all cursor-pointer shadow-sm">
             <History size={13} /> Historique
           </button>
@@ -263,7 +255,7 @@ const Revenus = ({ setActiveView }) => {
             )}
             {revenus.length === 0 && (
               <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-1 italic">
-                Aucune source saisie
+                Aucune source configurée
               </p>
             )}
           </div>
@@ -278,8 +270,8 @@ const Revenus = ({ setActiveView }) => {
             <p className="text-[9px] text-rose-400 dark:text-rose-500">Depuis le module Dépenses</p>
           </div>
           <div>
-            <div className="text-3xl font-black text-rose-700 dark:text-rose-400 mt-3">
-              −{formatPrice(totalCharges)} €
+            <div className={`text-3xl font-black mt-3 ${totalCharges > 0 ? 'text-rose-700 dark:text-rose-400' : 'text-slate-500 dark:text-slate-400'}`}>
+              {totalCharges > 0 ? '−' : ''}{formatPrice(totalCharges)} €
             </div>
             {totalCharges === 0 && (
               <p className="text-[10px] text-rose-300 dark:text-rose-600 mt-1 italic">
@@ -291,9 +283,11 @@ const Revenus = ({ setActiveView }) => {
 
         {/* Reste à vivre */}
         <div className={`rounded-3xl p-5 flex flex-col justify-between border ${
-          revenuNet >= 0
+          revenuNet > 0
             ? 'bg-emerald-50 dark:bg-emerald-900/10 border-emerald-100 dark:border-emerald-900/30'
-            : 'bg-rose-50 dark:bg-rose-900/10 border-rose-100 dark:border-rose-900/30'
+            : revenuNet < 0
+              ? 'bg-rose-50 dark:bg-rose-900/10 border-rose-100 dark:border-rose-900/30'
+              : 'bg-slate-50 dark:bg-slate-900/40 border-slate-100 dark:border-slate-800'
         }`}>
           <div>
             <p className="text-[9px] font-bold uppercase tracking-widest text-slate-400 dark:text-slate-500">
@@ -302,8 +296,12 @@ const Revenus = ({ setActiveView }) => {
             <p className="text-[9px] text-slate-400 dark:text-slate-500 mt-0.5">Revenus − toutes charges</p>
           </div>
           <div>
-            <div className={`text-3xl font-black mt-3 ${revenuNet >= 0 ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
-              {revenuNet >= 0 ? '+' : ''}{formatPrice(revenuNet)} €
+            <div className={`text-3xl font-black mt-3 ${
+              revenuNet > 0 ? 'text-emerald-700 dark:text-emerald-400'
+              : revenuNet < 0 ? 'text-rose-600 dark:text-rose-400'
+              : 'text-slate-500 dark:text-slate-400'
+            }`}>
+              {revenuNet > 0 ? '+' : ''}{formatPrice(revenuNet)} €
             </div>
             {totalRevenus > 0 && (
               <div className="mt-3">
@@ -422,11 +420,15 @@ const Revenus = ({ setActiveView }) => {
               </button>
             )}
           </div>
-          <button type="button" title="Ajouter (A)"
-            onClick={() => { setNewRev(newDefault(activeTab)); setIsAdding(true); setEditingId(null); }}
-            className="p-2 bg-emerald-600 text-white rounded-xl hover:bg-emerald-500 transition-all active:scale-95 cursor-pointer">
-            <Plus size={15} />
-          </button>
+          {/* Bouton flottant d'ajout rapide — masqué quand la catégorie est vide
+              pour éviter la duplication avec le CTA "Ajouter une source" de l'état vide. */}
+          {currentRevs.length > 0 && (
+            <button type="button" title="Ajouter (A)"
+              onClick={() => { setNewRev(newDefault(activeTab)); setIsAdding(true); setEditingId(null); }}
+              className="p-2 bg-emerald-600 text-white rounded-xl hover:bg-emerald-500 transition-all active:scale-95 cursor-pointer">
+              <Plus size={15} />
+            </button>
+          )}
         </div>
 
         {/* Formulaire ajout */}

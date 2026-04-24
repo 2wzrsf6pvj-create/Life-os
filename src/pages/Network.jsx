@@ -6,8 +6,9 @@ import ContactCard         from '../components/network/ContactCard';
 import AddContactModal     from '../components/network/AddContactModal';
 import ContactDetailModal  from '../components/network/ContactDetailModal';
 import LogInteractionModal from '../components/network/LogInteractionModal';
-import { THEMES }          from '../utils/networkUtils';
+import { THEMES }          from '../lib/networkUtils';
 import { useNetworkEngine } from '../hooks/useNetworkEngine';
+import { useModulePalette } from '../hooks/useModulePalette';
 
 const { Plus, AlertCircle, CheckCircle2 } = ICONS;
 
@@ -31,6 +32,7 @@ const Toast = ({ toast }) => {
 
 // ── Page ──────────────────────────────────────────────────────────────────────
 const Network = () => {
+  const palette = useModulePalette('network');
   // Persistance de l'onglet actif
   const [activeTab, setActiveTab] = useState(() => {
     try { return localStorage.getItem('network_active_tab') || 'clan'; }
@@ -59,6 +61,7 @@ const Network = () => {
 
   return (
     <div
+      data-theme={palette}
       className="min-h-screen bg-[#F8FAFC] dark:bg-slate-950 transition-colors duration-500 animate-in fade-in"
       translate="no"
     >

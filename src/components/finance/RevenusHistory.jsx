@@ -3,9 +3,11 @@ import {
   ChevronLeft, TrendingUp, TrendingDown, Minus,
   Calendar, Download, BarChart2, Dot,
 } from 'lucide-react';
-import { formatPrice } from '../../utils/helpers';
-import { toNum }       from '../../utils/helpers';
+import { formatPrice } from '../../lib/helpers';
+import { toNum }       from '../../lib/helpers';
 import { useLocalStorage } from '../../hooks/useLocalStorage';
+import { useCloudSyncedValue } from '../../hooks/useCloudSyncedValue';
+import { revenusHistorySync, subsHistorySync, chargesHistorySync, revenusSync } from '../../lib/financeCloudSync';
 import { STORAGE_KEYS } from '../../constants/storageKeys';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -124,10 +126,10 @@ const BarChart = ({ data }) => {
 
 // ─────────────────────────────────────────────────────────────────────────────
 const RevenusHistory = ({ setActiveView }) => {
-  const [revHistory]     = useLocalStorage(STORAGE_KEYS.REVENUS_HISTORY, {});
-  const [subsHistory]    = useLocalStorage(STORAGE_KEYS.SUBS_HISTORY, {});
-  const [chargesHistory] = useLocalStorage(STORAGE_KEYS.CHARGES_HISTORY, {});
-  const [revenus]        = useLocalStorage(STORAGE_KEYS.REVENUS, []);
+  const [revHistory]     = useCloudSyncedValue(STORAGE_KEYS.REVENUS_HISTORY, {}, revenusHistorySync);
+  const [subsHistory]    = useCloudSyncedValue(STORAGE_KEYS.SUBS_HISTORY, {}, subsHistorySync);
+  const [chargesHistory] = useCloudSyncedValue(STORAGE_KEYS.CHARGES_HISTORY, {}, chargesHistorySync);
+  const [revenus]        = useCloudSyncedValue(STORAGE_KEYS.REVENUS, [], revenusSync);
   const [period, setPeriod] = useState('12');
 
   useEffect(() => {

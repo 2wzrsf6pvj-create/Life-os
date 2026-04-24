@@ -14,8 +14,8 @@ import {
   useLocalStorage, getLogicalDate, calculateHours, 
   DAYS_OF_WEEK, DEFAULT_WEEKLY_BLOCKS, AVAILABLE_COLORS, AVAILABLE_ICONS, ICON_MAP,
   blockOverrideKey, capitalBlockToCalendarEvent,
-} from '../utils/capitalHelpers';
-import { genId } from '../components/Calendar/calendarHelpers';
+} from '../lib/capitalHelpers';
+import { genId } from '../components/calendar/calendarHelpers';
 
 const Capital24h = () => {
   const { healthData } = useHealthData();

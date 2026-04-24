@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { ICONS } from '../../utils/icons';
-import { getHealthScore, getHealthColor, getDaysSince } from '../../utils/networkUtils';
+import { getHealthScore, getHealthColor, getDaysSince } from '../../lib/networkUtils';
 
 const { Phone, Mail, Check, AlertCircle, Trash2, CalendarHeart, User } = ICONS;
 

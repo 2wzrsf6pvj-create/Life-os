@@ -1,5 +1,6 @@
 import React from 'react';
-import { parseFR } from '../../utils/helpers';
+import { parseFR } from '../../lib/helpers';
+import { useBalanceVisibility } from '../../context/BalanceVisibilityContext';
 
 /**
  * <Money /> — Composant unique d'affichage monétaire.
@@ -30,8 +31,19 @@ const Money = ({
   as: Tag = 'span',
   ...rest
 }) => {
+  const hidden = useBalanceVisibility();
   const num = parseFR(value);
   const abs = Math.abs(num);
+
+  // Masquage global : quand le mode incognito est actif, afficher un placeholder
+  // neutre sans colorimétrie ni signe (donnée non révélée = contexte opaque).
+  if (hidden) {
+    return (
+      <Tag className={`tabular-nums text-slate-400 dark:text-slate-500 ${className}`} {...rest}>
+        ••••&nbsp;€
+      </Tag>
+    );
+  }
 
   let display;
   if (smart && abs >= 1_000_000) {

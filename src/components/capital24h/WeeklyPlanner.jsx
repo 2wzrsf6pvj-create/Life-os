@@ -12,7 +12,7 @@ import {
   taskToCapitalBlock, getDateForDay,
   calendarEventToBlock, getCalendarEventsForDate,
   getDayOverrides, applyDayOverrides,
-} from '../../utils/capitalHelpers';
+} from '../../lib/capitalHelpers';
 
 // ── Map couleurs statiques — Tailwind ne purge pas les classes non-interpolées ──
 const COLOR_MAP = {

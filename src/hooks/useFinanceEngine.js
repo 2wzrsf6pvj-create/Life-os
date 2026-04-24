@@ -1,9 +1,11 @@
 import { useState, useCallback, useEffect, useMemo } from 'react';
-import { useLocalStorage } from '../hooks/useLocalStorage';
-import { toNum }           from '../utils/helpers';
+import { useLocalStorage }     from '../hooks/useLocalStorage';
+import { useCloudSyncedValue } from './useCloudSyncedValue';
+import { accountsSync, assetsSync, subsSync, revenusSync, chargesSync } from '../lib/financeCloudSync';
+import { toNum }           from '../lib/helpers';
 import { useAppContext }   from '../context/AppContext';
 import { STORAGE_KEYS }   from '../constants/storageKeys';
-import { subMonthly, chargeMonthly } from '../utils/finance'; // revenuMonthly non utilisé ici — revenus calculés inline
+import { subMonthly, chargeMonthly } from '../lib/finance'; // revenuMonthly non utilisé ici — revenus calculés inline
 
 // ─────────────────────────────────────────────────────────────────────────────
 // VALEURS PAR DÉFAUT
@@ -42,7 +44,12 @@ const FREQ = { monthly: 1, annual: 1 / 12, weekly: 52 / 12 };
 // HOOK MOTEUR
 // ─────────────────────────────────────────────────────────────────────────────
 export const useFinanceEngine = () => {
-  const { userProfile } = useAppContext();
+  const {
+    userProfile,
+    // CA mensuel remonté en AppContext (singleton stocké dans user_profiles)
+    financeCaMensuel: caMensuel,
+    setFinanceCaMensuel: setCaMensuel,
+  } = useAppContext();
 
   const [activeView,     setActiveView]     = useState('dashboard');
   const [isNavOpen,      setIsNavOpen]      = useState(false);
@@ -54,22 +61,21 @@ export const useFinanceEngine = () => {
     return () => document.removeEventListener('keydown', onKey);
   }, []);
 
-  // ── Données persistées ────────────────────────────────────────────────────
-  // Toutes les clés passent désormais par STORAGE_KEYS (plus de strings en dur).
-  const [accounts, setAccounts] = useLocalStorage(STORAGE_KEYS.ACCOUNTS, DEFAULT_ACCOUNTS);
-  const [assets,   setAssets]   = useLocalStorage(STORAGE_KEYS.ASSETS,   DEFAULT_ASSETS);
-  const [subs,     setSubs]     = useLocalStorage(STORAGE_KEYS.SUBS,      DEFAULT_SUBS);
-  const [revenus,  setRevenus]  = useLocalStorage(STORAGE_KEYS.REVENUS,   DEFAULT_REVENUS);
+  // ── Données persistées (cloud-synced via Supabase) ────────────────────────
+  // Toutes les clés passent désormais par STORAGE_KEYS + useCloudSyncedValue.
+  // localStorage reste la source UI ; le sync pull/push se fait en arrière-plan.
+  const [accounts, setAccounts] = useCloudSyncedValue(STORAGE_KEYS.ACCOUNTS, DEFAULT_ACCOUNTS, accountsSync);
+  const [assets,   setAssets]   = useCloudSyncedValue(STORAGE_KEYS.ASSETS,   DEFAULT_ASSETS,   assetsSync);
+  const [subs,     setSubs]     = useCloudSyncedValue(STORAGE_KEYS.SUBS,      DEFAULT_SUBS,    subsSync);
+  const [revenus,  setRevenus]  = useCloudSyncedValue(STORAGE_KEYS.REVENUS,   DEFAULT_REVENUS, revenusSync);
 
-  // Axe 4 — charges et CA remontés ici depuis leur dispersion dans Charges.jsx
-  // et Revenus.jsx. Avantages :
-  //   1. totalEngagements reflète les vraies charges sociales avec taux × CA
-  //      (avant : userProfile.urssafProvision, estimation fixe ignorant le CA)
-  //   2. Charges.jsx et Revenus.jsx reçoivent charges/caMensuel en props
-  //      → fini les lectures localStorage indépendantes désynchronisées
-  //   3. Le reset est complet (charges et caMensuel remis à zéro)
-  const [charges,   setCharges]   = useLocalStorage(STORAGE_KEYS.CHARGES,   DEFAULT_CHARGES);
-  const [caMensuel, setCaMensuel] = useLocalStorage(STORAGE_KEYS.CA_MENSUEL, '');
+  // charges et CA centralisés ici depuis leur ancienne dispersion dans
+  // Charges.jsx / Revenus.jsx. Charges → table dédiée, CA → user_profiles.
+  const [charges,   setCharges]   = useCloudSyncedValue(STORAGE_KEYS.CHARGES, DEFAULT_CHARGES, chargesSync);
+
+  // Mode "masquer les soldes" — utile pour présentations, captures d'écran,
+  // utilisation en public. Ne touche pas aux données, juste à l'affichage.
+  const [hideBalances, setHideBalances] = useLocalStorage(STORAGE_KEYS.FINANCE_HIDE_BALANCES, false);
 
   // ── Calculs ───────────────────────────────────────────────────────────────
   const totalCash = useMemo(
@@ -122,13 +128,31 @@ export const useFinanceEngine = () => {
   );
 
   // ── Reset ─────────────────────────────────────────────────────────────────
-  const confirmReset = useCallback(() => {
+  // Reset en 2 niveaux :
+  //  - always : données live (comptes, actifs, revenus, charges, CA)
+  //  - if includeHistory : snapshots mensuels + quotidiens + historiques (graphiques)
+  //    Sans cette option, les graphiques continuaient à afficher de vieux points
+  //    opposés à des données live à 0 → incohérence visuelle trompeuse.
+  const confirmReset = useCallback((includeHistory = false) => {
     setAccounts(DEFAULT_ACCOUNTS);
     setAssets(DEFAULT_ASSETS);
     setSubs(DEFAULT_SUBS);
     setRevenus(DEFAULT_REVENUS);
-    setCharges(DEFAULT_CHARGES);   // ← manquait dans la version précédente
-    setCaMensuel('');              // ← manquait dans la version précédente
+    setCharges(DEFAULT_CHARGES);
+    setCaMensuel('');
+
+    if (includeHistory) {
+      try {
+        localStorage.removeItem(STORAGE_KEYS.SNAPSHOTS);
+        localStorage.removeItem(STORAGE_KEYS.DAILY_SNAP);
+        localStorage.removeItem(STORAGE_KEYS.SUBS_HISTORY);
+        localStorage.removeItem(STORAGE_KEYS.CHARGES_HISTORY);
+        localStorage.removeItem(STORAGE_KEYS.REVENUS_HISTORY);
+        localStorage.removeItem(STORAGE_KEYS.TRANSACTIONS);
+        localStorage.removeItem(STORAGE_KEYS.TRANSACTIONS_PATRIMOINE);
+      } catch {}
+    }
+
     setShowResetModal(false);
   }, [setAccounts, setAssets, setSubs, setRevenus, setCharges, setCaMensuel]);
 
@@ -156,5 +180,8 @@ export const useFinanceEngine = () => {
     totalSubs, totalChargesSoc, totalEngagements,
     provisionUrssaf,
     totalRevenus, revenuNet,
+
+    // UI
+    hideBalances, setHideBalances,
   };
 };

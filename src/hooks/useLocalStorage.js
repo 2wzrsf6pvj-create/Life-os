@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { applyMigrations, wrapForStorage, unwrapFromStorage } from '../lib/storageMigrations';
 
 /**
  * useLocalStorage — version synchronisée.
@@ -21,6 +22,11 @@ import { useState, useEffect, useRef, useCallback } from 'react';
  *    l'updater peut être appelé plusieurs fois → double-write localStorage.
  *    → La valeur suivante est calculée via un ref (toujours à jour), puis
  *      l'écriture et la notification se font hors de l'updater.
+ *
+ * 4. MIGRATIONS OPT-IN (3e param)
+ *    Si `migrations` est fourni, la donnée lue est passée dans la chaîne de
+ *    migrations, puis la version courante est persistée. Voir storageMigrations.js.
+ *    Si absent, comportement legacy identique (stockage brut, pas d'enveloppe).
  */
 
 // Registre module-level : clé → Set<setState>
@@ -44,11 +50,28 @@ const notifySubscribers = (key, nextValue, origin) => {
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
-export const useLocalStorage = (key, initialValue) => {
+export const useLocalStorage = (key, initialValue, migrations) => {
+  const hasMigrations = Array.isArray(migrations) && migrations.length > 0;
+
   const [storedValue, setStoredValue] = useState(() => {
     try {
       const item = window.localStorage.getItem(key);
-      return item !== null ? JSON.parse(item) : initialValue;
+      if (item === null) return initialValue;
+      const raw = JSON.parse(item);
+
+      if (!hasMigrations) return raw;
+
+      // Migration à la lecture + persistance de la version à jour
+      const { data, migrated } = applyMigrations(raw, migrations);
+      if (migrated) {
+        try {
+          window.localStorage.setItem(key, JSON.stringify(wrapForStorage(data, migrations)));
+        } catch {
+          // Persistance best-effort — si elle échoue, on retournera la donnée
+          // migrée en mémoire et on réessaiera au prochain écriture.
+        }
+      }
+      return data;
     } catch {
       return initialValue;
     }
@@ -71,7 +94,13 @@ export const useLocalStorage = (key, initialValue) => {
     const onStorage = (e) => {
       if (e.key !== key || e.storageArea !== window.localStorage) return;
       try {
-        const next = e.newValue !== null ? JSON.parse(e.newValue) : initialValue;
+        if (e.newValue === null) {
+          setStoredValue(initialValue);
+          currentRef.current = initialValue;
+          return;
+        }
+        const raw = JSON.parse(e.newValue);
+        const next = hasMigrations ? unwrapFromStorage(raw, migrations) : raw;
         setStoredValue(next);
         currentRef.current = next;
       } catch {
@@ -80,7 +109,13 @@ export const useLocalStorage = (key, initialValue) => {
     };
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
-  }, [key, initialValue]);
+  }, [key, initialValue, hasMigrations, migrations]);
+
+  // Ref sur hasMigrations/migrations pour que setValue (mémo sur [key]) reste stable
+  // mais lise toujours la dernière définition — les migrations ne changent jamais
+  // en pratique, mais on évite une surprise si quelqu'un en passe une dynamique.
+  const migrationsRef = useRef({ hasMigrations, migrations });
+  useEffect(() => { migrationsRef.current = { hasMigrations, migrations }; }, [hasMigrations, migrations]);
 
   const setValue = useCallback(
     (value) => {
@@ -93,7 +128,10 @@ export const useLocalStorage = (key, initialValue) => {
         currentRef.current = next;
 
         // 2. Écriture dans localStorage (hors updater → une seule fois)
-        window.localStorage.setItem(key, JSON.stringify(next));
+        //    Si migrations définies → on wrap dans l'enveloppe versionnée.
+        const { hasMigrations: hm, migrations: mg } = migrationsRef.current;
+        const payload = hm ? wrapForStorage(next, mg) : next;
+        window.localStorage.setItem(key, JSON.stringify(payload));
 
         // 3. Notification de toutes les autres instances abonnées à cette clé
         notifySubscribers(key, next, setStoredValue);

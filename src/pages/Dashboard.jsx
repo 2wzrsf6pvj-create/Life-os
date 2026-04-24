@@ -11,9 +11,10 @@ import { FinanceCard } from '../components/dashboard/cards/FinanceCard';
 import { LogisticsCard } from '../components/dashboard/cards/LogisticsCard';
 import { NetworkCard } from '../components/dashboard/cards/NetworkCard';
 import { MentalCard } from '../components/dashboard/cards/MentalCard';
-import { SoftwareCard } from '../components/dashboard/cards/SoftwareCard';
 
 import { useAppContext } from '../context/AppContext';
+import { STORAGE_KEYS } from '../constants/storageKeys';
+import { migrateDeal } from '../lib/dealHelpers';
 
 const FINANCE_GOAL = 10000;
 
@@ -58,12 +59,12 @@ const loadAll = () => {
   } catch (e) { console.error('Sync Error', e); }
 
   try {
-    const accountsRaw = window.localStorage.getItem('life_os_accounts_v20');
+    const accountsRaw = window.localStorage.getItem(STORAGE_KEYS.ACCOUNTS);
     if (accountsRaw) state.finance.current = JSON.parse(accountsRaw).reduce((acc, item) =>
       acc + (isNaN(parseFloat(String(item.balance).replace(/ /g, '').replace(',', '.'))) ? 0
         : parseFloat(String(item.balance).replace(/ /g, '').replace(',', '.'))), 0);
 
-    const assetsRaw = window.localStorage.getItem('life_os_assets_v21');
+    const assetsRaw = window.localStorage.getItem(STORAGE_KEYS.ASSETS);
     if (assetsRaw) state.finance.invested = JSON.parse(assetsRaw).reduce((acc, item) =>
       acc + (isNaN(parseFloat(String(item.qty).replace(',', '.')) * parseFloat(String(item.price).replace(',', '.'))) ? 0
         : parseFloat(String(item.qty).replace(',', '.')) * parseFloat(String(item.price).replace(',', '.'))), 0);
@@ -104,8 +105,8 @@ const loadAll = () => {
 
   try {
     const dealsRaw    = window.localStorage.getItem('life_os_deals_v1');
-    const contactsRaw = window.localStorage.getItem('life_os_contacts_v1');
-    if (dealsRaw)    state.career.deals      = JSON.parse(dealsRaw);
+    const contactsRaw = window.localStorage.getItem('life_os_contacts_v2');
+    if (dealsRaw)    state.career.deals      = JSON.parse(dealsRaw).map(migrateDeal);
     if (contactsRaw) state.network.contacts  = JSON.parse(contactsRaw);
   } catch (e) { console.error('Sync Error Career/Network', e); }
 
@@ -209,7 +210,6 @@ const Dashboard = () => {
     logistics: <LogisticsCard data={dashboardState.logistics} />,
     network  : <NetworkCard   contacts={dashboardState.network.contacts} />,
     mental   : <MentalCard    data={dashboardState.mental} />,
-    software : <SoftwareCard />,
   };
 
   return (

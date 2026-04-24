@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import {
-  Sun, Moon, Check, Flame, Calendar, Trash2, Plus, X, Zap,
+  Sun, Moon, Check, Flame, Calendar, Trash2, Plus, X, Zap, Link2,
   Lock, ShieldAlert, History, ChevronUp, ChevronDown, BookOpen, ArrowRight,
 } from 'lucide-react';
+import { useHabitSupports } from '../../hooks/useHabitSupports';
 
 /* ═══════════════════════════════════════════════════════════════════
    HabitRow
@@ -14,6 +15,7 @@ const HabitRow = ({
   compact = false,
 }) => {
   const isMissedInHistory = readOnly && !habit.done;
+  const supports = useHabitSupports(habit.id);
 
   return (
     <div
@@ -90,11 +92,22 @@ const HabitRow = ({
         </span>
       </div>
 
-      {/* Badge streak */}
+      {/* Badges : "soutient" (reverse lookup Skills/Knowledge) + streak */}
       {!readOnly && (
-        <div className="flex items-center gap-1.5 text-[10px] font-bold text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-lg border border-slate-200/60 dark:border-slate-700/60 shrink-0 transition-colors duration-200">
-          <Flame size={12} strokeWidth={2} className={habit.streak > 10 ? 'text-indigo-500 fill-indigo-500/30' : 'text-slate-400 dark:text-slate-500'} aria-hidden="true" />
-          <span className={habit.streak > 10 ? 'text-indigo-600 dark:text-indigo-400' : ''}>{habit.streak}</span>
+        <div className="flex items-center gap-1.5 shrink-0">
+          {supports.count > 0 && (
+            <div
+              className="flex items-center gap-1 text-[10px] font-bold text-orange-600 dark:text-orange-400 bg-orange-50 dark:bg-orange-900/20 px-2 py-0.5 rounded-lg border border-orange-200/60 dark:border-orange-800/40"
+              title={`Soutient : ${supports.summary}`}
+            >
+              <Link2 size={10} strokeWidth={2.5} aria-hidden="true" />
+              <span>{supports.count}</span>
+            </div>
+          )}
+          <div className="flex items-center gap-1.5 text-[10px] font-bold text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-lg border border-slate-200/60 dark:border-slate-700/60 transition-colors duration-200">
+            <Flame size={12} strokeWidth={2} className={habit.streak > 10 ? 'text-indigo-500 fill-indigo-500/30' : 'text-slate-400 dark:text-slate-500'} aria-hidden="true" />
+            <span className={habit.streak > 10 ? 'text-indigo-600 dark:text-indigo-400' : ''}>{habit.streak}</span>
+          </div>
         </div>
       )}
     </div>

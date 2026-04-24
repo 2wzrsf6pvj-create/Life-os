@@ -6,10 +6,13 @@ import {
 } from 'lucide-react';
 import { BarChart, Bar, XAxis, Tooltip, ResponsiveContainer } from 'recharts';
 
-import { formatPrice, toNum }        from '../../utils/helpers';
+import { formatPrice, toNum }        from '../../lib/helpers';
 import { useLocalStorage }           from '../../hooks/useLocalStorage';
+import { useCloudSyncedValue }       from '../../hooks/useCloudSyncedValue';
+import { transactionsSync }          from '../../lib/financeCloudSync';
+import { useAppContext }             from '../../context/AppContext';
 import { toast }                     from '../../hooks/useToast';
-import { downloadCSV }               from '../../utils/finance';
+import { downloadCSV }               from '../../lib/finance';
 import BankImporter                   from './BankImporter';
 import SwipeToDelete                 from '../ui/SwipeToDelete';
 // #11 — Undo snackbar réutilisable
@@ -17,7 +20,7 @@ import UndoSnackbar                  from '../ui/UndoSnackbar';
 import EmptyState                    from '../ui/EmptyState';
 import {
   isCurrentMonth, isPrevMonth, isLast3Months,
-} from '../../utils/formatters';
+} from '../../lib/formatters';
 import { STORAGE_KEYS } from '../../constants/storageKeys';
 
 // ── Catégories dépenses ───────────────────────────────────────────────────────
@@ -71,7 +74,7 @@ const TIME_FILTERS = [
 const importRecurringSubs = (subs, setTransactions) => {
   const now      = new Date();
   const monthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-  const lsKey    = `life_os_recurring_generated_${monthKey}`;
+  const lsKey    = `${STORAGE_KEYS.RECURRING_GENERATED}${monthKey}`;
   if (localStorage.getItem(lsKey)) return 0;
 
   const recurringSubs = (subs ?? []).filter((s) => s.recurring);
@@ -111,6 +114,16 @@ const fmtTxDate = (d) => {
 
 // ─────────────────────────────────────────────────────────────────────────────
 const Liquidites = ({ accounts, setAccounts, subs, setActiveView, totalRevenus = 0, totalEngagements = 0, revenuNet = 0 }) => {
+  // Singletons Finance remontés dans AppContext (user_profiles côté cloud).
+  const {
+    advancedFeatures,
+    financeBudgetLimit, setFinanceBudgetLimit,
+    financeCatBudgets,  setFinanceCatBudgets,
+  } = useAppContext();
+  const budgetLimit = financeBudgetLimit ?? 2000;
+  const setBudgetLimit = setFinanceBudgetLimit;
+  const catBudgets  = financeCatBudgets  ?? {};
+  const setCatBudgets = setFinanceCatBudgets;
   const [mounted, setMounted]             = useState(false);
   const [isEditing, setIsEditing]         = useState(false);
   const [searchTerm, setSearchTerm]       = useState('');
@@ -141,9 +154,8 @@ const Liquidites = ({ accounts, setAccounts, subs, setActiveView, totalRevenus =
   const [reconcileInput,  setReconcileInput]  = useState('');
   const addInputRef = useRef(null);
 
-  const [transactions, setTransactions] = useLocalStorage(STORAGE_KEYS.TRANSACTIONS, DEFAULT_TRANSACTIONS);
-  const [budgetLimit, setBudgetLimit]   = useLocalStorage(STORAGE_KEYS.BUDGET_LIMIT, 2000);
-  const [catBudgets,  setCatBudgets]   = useLocalStorage(STORAGE_KEYS.CAT_BUDGETS, {});
+  const [transactions, setTransactions] = useCloudSyncedValue(STORAGE_KEYS.TRANSACTIONS, DEFAULT_TRANSACTIONS, transactionsSync);
+  // budgetLimit + catBudgets remontés en AppContext (singletons, ci-dessus).
   const [isEditingBudget, setIsEditingBudget] = useState(false);
   const [budgetInput, setBudgetInput]   = useState('');
 
@@ -495,12 +507,14 @@ const Liquidites = ({ accounts, setAccounts, subs, setActiveView, totalRevenus =
                 className="flex items-center gap-1.5 px-3 py-2 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold transition-all active:scale-95 cursor-pointer">
                 <Download size={13} /> Export
               </button>
-              <button type="button" onClick={() => setShowImporter(true)}
-                className="flex items-center gap-1.5 px-3 py-2 bg-blue-50 dark:bg-blue-900/20 hover:bg-blue-100 dark:hover:bg-blue-900/30 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-800/30 rounded-xl text-xs font-bold transition-all active:scale-95 cursor-pointer">
-                <Building2 size={13} /> Importer
-              </button>
+              {advancedFeatures?.financeBankImport !== false && (
+                <button type="button" onClick={() => setShowImporter(true)}
+                  className="flex items-center gap-1.5 px-3 py-2 bg-blue-50 dark:bg-blue-900/20 hover:bg-blue-100 dark:hover:bg-blue-900/30 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-800/30 rounded-xl text-xs font-bold transition-all active:scale-95 cursor-pointer">
+                  <Building2 size={13} /> Importer
+                </button>
+              )}
               {setActiveView && (
-                <button type="button" onClick={() => setActiveView('liquidites-history')}
+                <button type="button" onClick={() => setActiveView('timeline')}
                   className="flex items-center gap-1.5 px-3 py-2 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold transition-all active:scale-95 cursor-pointer">
                   <BarChart2 size={13} /> Historique
                 </button>

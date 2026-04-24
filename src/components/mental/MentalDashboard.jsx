@@ -1,11 +1,13 @@
 import { ICONS } from '../../utils/icons';
 import React, { useMemo, useState, useCallback, useEffect } from 'react';
+import PomodoroBlock from './pomodoro/PomodoroBlock';
+import { POMODORO_MODES, todayStats } from '../../lib/pomodoro';
 
 const {
   Target, Zap, BookOpen, PenTool, FlaskConical, BrainCircuit,
   Sparkles, TreePine, CheckCircle2, ChevronDown, Edit3,
-  CloudRain, Coffee, Waves, Archive, Plus, X, Sprout,
-  Play, Pause, RotateCcw, GripVertical,
+  Archive, Plus, X, Sprout,
+  Play, Pause, GripVertical,
 } = ICONS;
 
 // ── Layout par défaut ─────────────────────────────────────────────────────────
@@ -34,7 +36,7 @@ const LOAD_LAYOUT = () => {
 const BLOCK_META = {
   weekly:  { label: 'Semaine en cours', desc: 'Objectifs et stats hebdo' },
   inbox:   { label: 'Boîte à Pensées',  desc: 'Brain dump + clôture journée' },
-  lab:     { label: 'Reprogrammation',  desc: 'Croyances limitantes' },
+  lab:     { label: 'Laboratoire',      desc: 'Croyances limitantes' },
   journal: { label: 'Dernière entrée',  desc: 'Aperçu du journal' },
   timer:   { label: 'Pomodoro',         desc: 'Timer focus étendu' },
 };
@@ -121,16 +123,11 @@ const DropZone = ({ col, onDragOver, onDrop, isOver }) => (
 const MentalDashboard = ({
   flashcards = [], gardenNotes = [], journalEntries = [],
   beliefs = [], library = [], trainings = [],
-  mood = null, setMood = () => {},
-  activeSound = null, toggleSound = () => {},
   inboxItems = [], brainDumpInput = '', setBrainDumpInput = () => {},
   addInboxItem = () => {}, deleteInboxItem = () => {},
   plantToGarden = () => {}, archiveDay = () => {},
-  isTimerRunning = false, setIsTimerRunning = () => {},
-  timeLeft = 25 * 60, setTimeLeft = () => {},
+  pomodoro = null, // hook usePomodoro, source unique pour le timer
   formatTime = (s) => `${Math.floor(s/60)}:${s%60<10?'0':''}${s%60}`,
-  formatDeepWork = () => '0 min',
-  deepWorkSeconds = 0,
   weeklyGoal = { chapters: 3, books: 1, flashcards: 10 },
   setWeeklyGoal,
   dashboardVisible,
@@ -309,7 +306,7 @@ const MentalDashboard = ({
           <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
             {[
               { label: 'Notes journal', value: statsWeek.notes,   color: 'text-amber-500', nav: 'journal' },
-              { label: 'Cartes maît.', value: statsWeek.mastered, color: 'text-rose-500',  nav: 'dojo'    },
+              { label: 'Maîtrisées',  value: statsWeek.mastered, color: 'text-rose-500',  nav: 'dojo'    },
             ].map(s => (
               <button key={s.label} type="button" onClick={() => setActiveView(s.nav)}
                 className="flex items-center gap-2 p-2 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer text-left transition-colors">
@@ -362,12 +359,12 @@ const MentalDashboard = ({
     },
 
     lab: {
-      title: 'Reprogrammation', icon: FlaskConical,
+      title: 'Laboratoire', icon: FlaskConical,
       iconColor: 'bg-purple-50 dark:bg-purple-900/20 text-purple-600 dark:text-purple-400',
       action: (
         <button type="button" onClick={e => { e.stopPropagation(); setActiveView('lab'); }}
           className="text-[9px] font-black uppercase tracking-widest text-slate-400 dark:text-slate-500 hover:text-purple-600 dark:hover:text-purple-400 bg-slate-50 dark:bg-slate-800 px-3 py-1.5 rounded-xl cursor-pointer transition-colors">
-          Lab →
+          Ouvrir →
         </button>
       ),
       content: activeBelief ? (
@@ -428,24 +425,7 @@ const MentalDashboard = ({
       title: 'Pomodoro', icon: Zap,
       iconColor: 'bg-amber-50 dark:bg-amber-900/20 text-amber-500 dark:text-amber-400',
       defaultOpen: false,
-      content: (
-        <div className="bg-slate-900 dark:bg-slate-950 rounded-2xl p-4 space-y-3">
-          <div className="flex items-center justify-between">
-            <span className={`font-mono text-3xl font-black ${isTimerRunning ? 'text-amber-400' : 'text-white'}`}>{formatTime(timeLeft)}</span>
-            <div className="flex items-center gap-2">
-              <button type="button" onClick={() => { setIsTimerRunning(false); setTimeLeft(25 * 60); }}
-                className="p-2 text-slate-500 hover:text-slate-300 cursor-pointer transition-colors"><RotateCcw size={14} strokeWidth={2.5} /></button>
-              <button type="button" onClick={() => setIsTimerRunning(v => !v)}
-                className={`w-11 h-11 rounded-xl flex items-center justify-center shadow-lg active:scale-95 cursor-pointer transition-colors ${isTimerRunning ? 'bg-amber-500 text-slate-900 hover:bg-amber-400' : 'bg-purple-600 text-white hover:bg-purple-500'}`}>
-                {isTimerRunning ? <Pause size={16} fill="currentColor" /> : <Play size={16} fill="currentColor" className="ml-0.5" />}
-              </button>
-            </div>
-          </div>
-          {deepWorkSeconds > 0 && (
-            <p className="text-[10px] text-slate-500 font-bold">Aujourd'hui : <span className="text-white">{formatDeepWork(deepWorkSeconds)}</span></p>
-          )}
-        </div>
-      ),
+      content: pomodoro ? <PomodoroBlock pomodoro={pomodoro} /> : null,
     },
   };
 
@@ -490,9 +470,9 @@ const MentalDashboard = ({
   return (
     <div className="flex flex-col gap-4 pb-16">
 
-      {/* ══ LIGNE 1 : KPI + HUMEUR/AUDIO ══ */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <div className="lg:col-span-2 grid grid-cols-2 md:grid-cols-4 gap-3">
+      {/* ══ LIGNE 1 : KPI ══ */}
+      <div className="grid grid-cols-1 gap-4">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
 
           {/* DOJO */}
           <button type="button" onClick={() => setActiveView('dojo')}
@@ -501,7 +481,7 @@ const MentalDashboard = ({
                 ? 'bg-rose-50 dark:bg-rose-900/20 border-rose-200 dark:border-rose-800/50 hover:shadow-md hover:shadow-rose-500/10'
                 : 'bg-white dark:bg-slate-900 border-slate-200/60 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
             }`}>
-            <div className={`p-2 rounded-xl shrink-0 ${cardsToReview > 0 ? 'bg-rose-500 text-white' : 'bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-300'}`}>
+            <div className={`p-2 rounded-xl shrink-0 ${cardsToReview > 0 ? 'bg-rose-500 text-white' : 'bg-rose-50 dark:bg-rose-900/20 text-rose-500 dark:text-rose-400'}`}>
               <Target size={15} strokeWidth={2.5} />
             </div>
             <div className="min-w-0">
@@ -532,56 +512,46 @@ const MentalDashboard = ({
               <BookOpen size={15} strokeWidth={2.5} />
             </div>
             <div>
-              <p className="text-[8px] font-black uppercase tracking-widest text-slate-400 dark:text-slate-500">Matrice</p>
+              <p className="text-[8px] font-black uppercase tracking-widest text-slate-400 dark:text-slate-500">Atelier</p>
               <p className="text-sm font-black text-slate-700 dark:text-slate-200">{libraryCount > 0 ? `${libraryCount} livres` : 'Vide'}</p>
             </div>
           </button>
 
-          {/* FOCUS */}
-          <button type="button" onClick={() => setIsTimerRunning(v => !v)}
-            className={`flex items-center gap-3 p-4 rounded-2xl border transition-all cursor-pointer active:scale-95 hover:-translate-y-0.5 text-left ${
-              isTimerRunning
-                ? 'bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-800/40'
-                : 'bg-white dark:bg-slate-900 border-slate-200/60 dark:border-slate-800 hover:border-amber-200 dark:hover:border-amber-800/40'
-            }`}>
-            <div className={`p-2 rounded-xl shrink-0 ${isTimerRunning ? 'bg-amber-400/20 text-amber-500' : 'bg-amber-50 dark:bg-amber-900/20 text-amber-500 dark:text-amber-400'}`}>
-              {isTimerRunning ? <Pause size={15} fill="currentColor" /> : <Play size={15} fill="currentColor" className="ml-0.5" />}
-            </div>
-            <div>
-              <p className="text-[8px] font-black uppercase tracking-widest text-slate-400 dark:text-slate-500">Focus</p>
-              <p className={`text-sm font-black font-mono ${isTimerRunning ? 'text-amber-600 dark:text-amber-400' : 'text-slate-700 dark:text-slate-200'}`}>{formatTime(timeLeft)}</p>
-              {deepWorkSeconds > 0 && <p className="text-[9px] text-slate-400">{formatDeepWork(deepWorkSeconds)}</p>}
-            </div>
-          </button>
-        </div>
-
-        {/* Humeur + Audio */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200/60 dark:border-slate-800 rounded-2xl p-4 flex flex-col gap-4">
-          <div>
-            <p className="text-[8px] font-black uppercase tracking-widest text-slate-400 dark:text-slate-500 mb-2">Énergie</p>
-            <div className="flex justify-between bg-slate-50 dark:bg-slate-950 p-1.5 rounded-xl border border-slate-100 dark:border-slate-800">
-              {['😁','😐','😫','😴'].map(emoji => (
-                <button key={emoji} type="button" onClick={() => setMood(emoji)}
-                  className={`text-lg transition-all p-1.5 rounded-lg cursor-pointer ${mood === emoji ? 'scale-110 bg-white dark:bg-slate-800 shadow-sm' : 'opacity-40 grayscale hover:grayscale-0 hover:opacity-100'}`}>
-                  {emoji}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div>
-            <p className="text-[8px] font-black uppercase tracking-widest text-slate-400 dark:text-slate-500 mb-2">Focus Audio</p>
-            <div className="flex justify-between gap-2 bg-slate-50 dark:bg-slate-950 p-1.5 rounded-xl border border-slate-100 dark:border-slate-800">
-              {[['rain', CloudRain, 'bg-blue-50 dark:bg-blue-900/40 text-blue-600 dark:text-blue-400 border border-blue-100 dark:border-blue-800'],
-                ['cafe', Coffee,   'bg-amber-50 dark:bg-amber-900/40 text-amber-600 dark:text-amber-400 border border-amber-100 dark:border-amber-800'],
-                ['waves', Waves,   'bg-teal-50 dark:bg-teal-900/40 text-teal-600 dark:text-teal-400 border border-teal-100 dark:border-teal-800'],
-              ].map(([key, Icon, activeClass]) => (
-                <button key={key} type="button" onClick={() => toggleSound(key)}
-                  className={`flex-1 flex justify-center p-2 rounded-lg transition-all cursor-pointer ${activeSound === key ? activeClass : 'text-slate-400 hover:bg-white dark:hover:bg-slate-800'}`}>
-                  <Icon size={15} strokeWidth={2.5} />
-                </button>
-              ))}
-            </div>
-          </div>
+          {/* POMODORO (toggle rapide + indicateur de cycle) */}
+          {pomodoro && (() => {
+            const isRunning = pomodoro.isRunning;
+            const isBreak   = pomodoro.mode !== POMODORO_MODES.WORK;
+            const stats     = todayStats(pomodoro.sessions);
+            return (
+              <button type="button" onClick={() => isRunning ? pomodoro.pause() : pomodoro.start()}
+                className={`flex items-center gap-3 p-4 rounded-2xl border transition-all cursor-pointer active:scale-95 hover:-translate-y-0.5 text-left ${
+                  isRunning
+                    ? (isBreak ? 'bg-emerald-50 dark:bg-emerald-900/20 border-emerald-200 dark:border-emerald-800/40' : 'bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-800/40')
+                    : 'bg-white dark:bg-slate-900 border-slate-200/60 dark:border-slate-800 hover:border-amber-200 dark:hover:border-amber-800/40'
+                }`}>
+                <div className={`p-2 rounded-xl shrink-0 ${
+                  isRunning
+                    ? (isBreak ? 'bg-emerald-400/20 text-emerald-500' : 'bg-amber-400/20 text-amber-500')
+                    : 'bg-amber-50 dark:bg-amber-900/20 text-amber-500 dark:text-amber-400'
+                }`}>
+                  {isRunning ? <Pause size={15} fill="currentColor" /> : <Play size={15} fill="currentColor" className="ml-0.5" />}
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[8px] font-black uppercase tracking-widest text-slate-400 dark:text-slate-500">
+                    Pomodoro {pomodoro.completedCycles > 0 && `· ${pomodoro.completedCycles}/${pomodoro.settings.cyclesBeforeLongBreak}`}
+                  </p>
+                  <p className={`text-sm font-black font-mono ${
+                    isRunning
+                      ? (isBreak ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400')
+                      : 'text-slate-700 dark:text-slate-200'
+                  }`}>
+                    {formatTime(pomodoro.timeLeft)}
+                  </p>
+                  {stats.workCount > 0 && <p className="text-[9px] text-slate-400">{stats.workCount} aujourd'hui</p>}
+                </div>
+              </button>
+            );
+          })()}
         </div>
       </div>
 

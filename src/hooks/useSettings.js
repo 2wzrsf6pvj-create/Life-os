@@ -1,41 +1,42 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAppContext } from '../context/AppContext';
-
-const ALL_BLOCK_IDS = ['weekly', 'inbox', 'lab', 'journal', 'timer'];
-
-const LOAD_DASHBOARD_VISIBLE = () => {
-  try {
-    const saved = localStorage.getItem('dashboard_visible');
-    if (saved) {
-      const parsed = JSON.parse(saved);
-      const missing = ALL_BLOCK_IDS.filter(id => !(id in parsed));
-      if (missing.length > 0) {
-        return { ...parsed, ...Object.fromEntries(missing.map(id => [id, true])) };
-      }
-      return parsed;
-    }
-  } catch {}
-  return Object.fromEntries(ALL_BLOCK_IDS.map(id => [id, true]));
-};
+import { useAuth } from './useAuth';
+import { supabase, isSupabaseConfigured } from '../lib/supabase';
 
 export const useSettings = () => {
   const navigate = useNavigate();
-  
+
   const [activeTab, setActiveTab] = useState('profile');
   const [voteNotion, setVoteNotion] = useState(false);
   const [voteHealth, setVoteHealth] = useState(false);
 
-  // Visibilité des blocs du dashboard Mental
-  const [dashboardVisible, setDashboardVisible] = useState(LOAD_DASHBOARD_VISIBLE);
+  // État du modal de confirmation (remplace window.confirm() pour les actions
+  // destructives). Contient toute la configuration nécessaire au rendu.
+  const [confirmModal, setConfirmModal] = useState({
+    isOpen: false,
+    title: '',
+    message: '',
+    confirmLabel: 'Confirmer',
+    danger: false,
+    onConfirm: () => {},
+  });
 
-  const { 
-    userProfile = {}, 
-    cardColors = {}, setCardColors, 
+  const closeConfirmModal = () => setConfirmModal(prev => ({ ...prev, isOpen: false }));
+
+  const {
+    userProfile = {},
+    cardColors = {}, setCardColors,
     cardGlows = {}, setCardGlows,
     theme, setTheme,
-    logout 
+    colorPalette, setColorPalette,
+    modulePalettes = {}, setModulePalettes,
   } = useAppContext();
+
+  // Auth vient directement de useAuth (AppContext n'expose pas de `logout`).
+  // Avant ce fix : `logout` était destructuré depuis AppContext → undefined →
+  // handleLogout ne faisait rien (juste un navigate).
+  const { signOut } = useAuth();
 
   const handleTabChange = (tabId) => setActiveTab(tabId);
 
@@ -66,19 +67,36 @@ export const useSettings = () => {
     }
   };
 
-  const handleDashboardVisibleChange = (id, value) => {
-    setDashboardVisible(prev => {
-      const next = { ...prev, [id]: value };
-      localStorage.setItem('dashboard_visible', JSON.stringify(next));
+  const handleColorPaletteChange = (paletteId) => {
+    if (setColorPalette) {
+      setColorPalette(paletteId);
+      // La persistance + l'application data-theme sont gérées par l'effet dans AppContext
+    }
+  };
+
+  // paletteId = null → le module suit la palette globale
+  const handleModulePaletteChange = (moduleId, paletteId) => {
+    if (!setModulePalettes) return;
+    setModulePalettes(prev => {
+      const next = { ...prev };
+      if (paletteId == null) delete next[moduleId];
+      else next[moduleId] = paletteId;
       return next;
     });
   };
 
   const handleLogout = () => {
-    if (window.confirm('Êtes-vous sûr de vouloir vous déconnecter ?')) {
-      if (logout) logout();
-      navigate('/');
-    }
+    setConfirmModal({
+      isOpen: true,
+      title: 'Se déconnecter',
+      message: 'Êtes-vous sûr de vouloir vous déconnecter ?',
+      confirmLabel: 'Se déconnecter',
+      danger: false,
+      onConfirm: async () => {
+        await signOut();
+        navigate('/auth', { replace: true });
+      },
+    });
   };
 
   const handleExportData = () => {
@@ -93,19 +111,55 @@ export const useSettings = () => {
   };
 
   const handleDeleteAccount = () => {
-    if (window.confirm('⚠️ ACTION IRRÉVERSIBLE. Toutes vos données locales seront supprimées. Continuer ?')) {
-      localStorage.clear();
-      window.location.href = '/';
-    }
+    setConfirmModal({
+      isOpen: true,
+      title: 'Supprimer le compte',
+      message: 'Action irréversible. Votre compte ET toutes vos données seront supprimés définitivement (cloud + local). Vous serez déconnecté.',
+      confirmLabel: 'Tout supprimer',
+      danger: true,
+      onConfirm: async () => {
+        try {
+          if (isSupabaseConfigured) {
+            // 1. Edge Function delete-user-account — supprime auth.users via
+            //    service_role côté serveur. Les FK cascade purgent toutes les
+            //    data tables automatiquement.
+            //    Fallback : si l'Edge Function n'est pas déployée, on tente la
+            //    RPC delete_user_data (purge data sans toucher auth.users).
+            const { error: fnError } = await supabase.functions.invoke('delete-user-account');
+            if (fnError) {
+              console.warn('[delete-user-account] Edge Function failed, falling back to RPC:', fnError);
+              const { error: rpcError } = await supabase.rpc('delete_user_data');
+              if (rpcError) {
+                console.error('[delete_user_data] RPC fallback failed:', rpcError);
+                alert(`Erreur serveur : ${rpcError.message}\nLocalStorage sera quand même purgé.`);
+              } else {
+                alert('Données cloud purgées, mais le compte auth n\'a pas été supprimé (Edge Function non déployée).');
+              }
+            }
+            // 2. Déconnecte la session (purge le JWT)
+            await supabase.auth.signOut();
+          }
+
+          // 3. Purge localStorage
+          localStorage.clear();
+
+          // 4. Force un reload complet pour reset tout state React en mémoire
+          window.location.href = '/';
+        } catch (e) {
+          console.error('handleDeleteAccount error:', e);
+          alert(`Erreur : ${e.message || 'inconnue'}`);
+        }
+      },
+    });
   };
 
   return {
     activeTab, handleTabChange,
     voteNotion, setVoteNotion,
     voteHealth, setVoteHealth,
-    userProfile, cardColors, cardGlows, theme,
-    handleColorChange, handleGlowChange, handleThemeChange,
-    dashboardVisible, handleDashboardVisibleChange,
+    userProfile, cardColors, cardGlows, theme, colorPalette, modulePalettes,
+    handleColorChange, handleGlowChange, handleThemeChange, handleColorPaletteChange, handleModulePaletteChange,
     handleLogout, handleExportData, handleDeleteAccount,
+    confirmModal, closeConfirmModal,
   };
 };

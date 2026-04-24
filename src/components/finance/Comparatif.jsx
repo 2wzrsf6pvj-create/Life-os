@@ -6,9 +6,11 @@ import {
   ChevronLeft, ChevronRight,
 } from 'lucide-react';
 import { toast } from '../../hooks/useToast';
-import { formatPrice } from '../../utils/helpers';
-import { toNum }       from '../../utils/helpers';
+import { formatPrice } from '../../lib/helpers';
+import { toNum }       from '../../lib/helpers';
 import { useLocalStorage } from '../../hooks/useLocalStorage';
+import { useCloudSyncedValue } from '../../hooks/useCloudSyncedValue';
+import { revenusSync, chargesSync, subsSync, revenusHistorySync, subsHistorySync, chargesHistorySync } from '../../lib/financeCloudSync';
 import { STORAGE_KEYS } from '../../constants/storageKeys';
 
 // ── Helpers fréquences ────────────────────────────────────────────────────────
@@ -260,15 +262,15 @@ const CompChart = ({ data }) => {
 const Comparatif = ({ setActiveView }) => {
   const [mounted, setMounted] = useState(false);
 
-  const [revenus]        = useLocalStorage(STORAGE_KEYS.REVENUS,          []);
-  const [charges]        = useLocalStorage(STORAGE_KEYS.CHARGES,           []);
+  const [revenus]        = useCloudSyncedValue(STORAGE_KEYS.REVENUS,          [], revenusSync);
+  const [charges]        = useCloudSyncedValue(STORAGE_KEYS.CHARGES,           [], chargesSync);
   // BUG CORRIGÉ 1 : STORAGE_KEYS.SUBS → STORAGE_KEYS.SUBS
   // L'ancienne clé ne correspondait pas à celle de useFinanceEngine
   // → subs = [] en permanence → abonnements jamais comptés dans totalDepenses
-  const [subs]           = useLocalStorage(STORAGE_KEYS.SUBS,             []);
-  const [revHistory,     setRevHistory]     = useLocalStorage(STORAGE_KEYS.REVENUS_HISTORY,   {});
-  const [subsHistory]                       = useLocalStorage(STORAGE_KEYS.SUBS_HISTORY,      {});
-  const [chargesHistory, setChargesHistory] = useLocalStorage(STORAGE_KEYS.CHARGES_HISTORY,   {});
+  const [subs]           = useCloudSyncedValue(STORAGE_KEYS.SUBS,             [], subsSync);
+  const [revHistory,     setRevHistory]     = useCloudSyncedValue(STORAGE_KEYS.REVENUS_HISTORY,   {}, revenusHistorySync);
+  const [subsHistory]                       = useCloudSyncedValue(STORAGE_KEYS.SUBS_HISTORY,      {}, subsHistorySync);
+  const [chargesHistory, setChargesHistory] = useCloudSyncedValue(STORAGE_KEYS.CHARGES_HISTORY,   {}, chargesHistorySync);
 
   // ── Saisie mois précédents ────────────────────────────────────────────────
   const [showAddMonth, setShowAddMonth] = useState(false);

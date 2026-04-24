@@ -5,7 +5,8 @@ import { useFinanceEngine }  from '../../../hooks/useFinanceEngine';
 import {
   computeHealthScore,
   scoreColor, scoreBg, scoreLabel, scorePillCn,
-} from '../../../utils/financialHealth';
+} from '../../../lib/financialHealth';
+import { STORAGE_KEYS } from '../../../constants/storageKeys';
 
 const formatCurrency = (value) => {
   const num = parseFloat(value) || 0;
@@ -60,7 +61,7 @@ export const FinanceCard = ({ data = {}, progress = 0, goal = 10000 }) => {
 
     let snapshots = [];
     try {
-      snapshots = JSON.parse(localStorage.getItem('life_os_patrimoine_snapshots') || '[]');
+      snapshots = JSON.parse(localStorage.getItem(STORAGE_KEYS.SNAPSHOTS) || '[]');
     } catch {}
 
     const patriTrend =
@@ -103,7 +104,7 @@ export const FinanceCard = ({ data = {}, progress = 0, goal = 10000 }) => {
         </div>
         <div className="h-1.5 w-full bg-slate-100 dark:bg-slate-800/50 rounded-full overflow-hidden transition-colors duration-300">
           <div
-            className="h-full bg-emerald-500 rounded-full transition-all duration-1000"
+            className="h-full bg-emerald-500 rounded-full transition-all duration-500"
             style={{ width: `${Math.max(progress, 0)}%` }}
           />
         </div>
@@ -145,7 +146,7 @@ export const FinanceCard = ({ data = {}, progress = 0, goal = 10000 }) => {
           </div>
           <div className="h-1 w-full bg-slate-100 dark:bg-slate-800/50 rounded-full overflow-hidden transition-colors duration-300">
             <div
-              className={`h-full rounded-full transition-all duration-700 ${scoreBg(intelligence.healthScore)}`}
+              className={`h-full rounded-full transition-all duration-500 ${scoreBg(intelligence.healthScore)}`}
               style={{ width: `${intelligence.healthScore}%` }}
             />
           </div>

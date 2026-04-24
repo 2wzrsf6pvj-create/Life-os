@@ -1,6 +1,6 @@
 import React from 'react';
 import { Edit3, Trash2, ExternalLink, AlertCircle, AlertTriangle, Check } from 'lucide-react';
-import { getMonthlyCost } from '../../hooks/useSoftwareEngine';
+import { getMonthlyCost, nextRenewalDate } from '../../hooks/useSoftwareEngine';
 import { sanitizeUrl } from '../../lib/sanitizeUrl';
 
 // #17 — Vue tableau dense pour un grand nombre d'apps
@@ -59,7 +59,14 @@ const SoftwareTable = ({
             {apps.map(app => {
               const sub = getActiveSub(app.name);
               const monthly = sub ? getMonthlyCost(sub.cost, sub.billingCycle) : 0;
-              const expiry = app.subExpiry || app.licenseExpiry;
+              // Pour la sub : on auto-roll la date d'ancrage selon le billingCycle.
+              // Pour la licence : date brute (pas de cycle).
+              const nextSub = (app.hasSub !== false && app.subExpiry)
+                ? nextRenewalDate(app.subExpiry, app.billingCycle || 'monthly')
+                : null;
+              const expiry = nextSub
+                ? nextSub.toISOString().slice(0, 10)
+                : (app.licenseExpiry || null);
               const days   = expiry ? daysUntil(expiry) : null;
               const isSelected = selectedIds?.has(app.id);
               const href = sanitizeUrl(app.url);

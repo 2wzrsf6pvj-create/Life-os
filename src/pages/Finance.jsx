@@ -3,34 +3,36 @@ import {
   Wallet, RotateCw, LayoutDashboard, Activity, ArrowUpRight, ArrowDownRight, Minus,
   Building2, Landmark, ChevronDown, ChevronLeft,
   TrendingUp, TrendingDown, Heart, Lightbulb, Plus, Scale, Info, Sparkles, X,
+  Eye, EyeOff,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { BalanceVisibilityContext } from '../context/BalanceVisibilityContext';
 
-import { formatPrice }       from '../utils/helpers';
-import { formatSmart, formatSmartWithSub } from '../utils/formatters';
-import { computeHealthScore, scoreColor, scoreBg, scoreLabel } from '../utils/financialHealth';
-import { generateFinanceAlerts, SEVERITY_STYLES } from '../utils/financeAlerts';
+import { formatPrice }       from '../lib/helpers';
+import { formatSmart, formatSmartWithSub } from '../lib/formatters';
+import { computeHealthScore, scoreColor, scoreBg, scoreLabel } from '../lib/financialHealth';
+import { generateFinanceAlerts, SEVERITY_STYLES } from '../lib/financeAlerts';
 // #1, #5, #6, #11, #29 — nouvelles primitives UI réutilisables
 import Money        from '../components/ui/Money';
 import Tooltip      from '../components/ui/Tooltip';
 import Skeleton     from '../components/ui/Skeleton';
 import Liquidites            from '../components/finance/Liquidites';
-import LiquiditesHistory     from '../components/finance/LiquiditesHistory';
 import Patrimoine            from '../components/finance/Patrimoine';
-import PatrimoineHistory     from '../components/finance/PatrimoineHistory';
 import FinanceTimeline       from '../components/finance/FinanceTimeline';
 import Charges               from '../components/finance/Charges';
-import ChargesHistory        from '../components/finance/ChargesHistory';
 import Revenus               from '../components/finance/Revenus';
-import RevenusHistory        from '../components/finance/RevenusHistory';
 import Comparatif            from '../components/finance/Comparatif';
 import OnboardingWizard      from '../components/finance/OnboardingWizard';
 import { useFinanceEngine }  from '../hooks/useFinanceEngine';
-import { ConfirmModal }      from '../components/ui/ConfirmModal';
+import FinanceResetModal     from '../components/finance/FinanceResetModal';
 import useToast, { registerToast } from '../hooks/useToast';
 import ToastContainer              from '../components/ui/ToastContainer';
 import { STORAGE_KEYS } from '../constants/storageKeys';
-import { monthKey }     from '../utils/finance';
+import { monthKey }     from '../lib/finance';
+import { useLocalStorage } from '../hooks/useLocalStorage';
+import { useModulePalette } from '../hooks/useModulePalette';
+import { useCloudSyncedValue } from '../hooks/useCloudSyncedValue';
+import { transactionsSync } from '../lib/financeCloudSync';
 
 // ── Constantes stables hors composant ────────────────────────────────────────
 // BUG CORRIGÉ 3 : VIEW_ORDER redéfini à chaque render → sorti du composant
@@ -164,6 +166,7 @@ const getInsight = (intelligence, setActiveView) => {
 
 // ─────────────────────────────────────────────────────────────────────────────
 const Finance = () => {
+  const palette = useModulePalette('finance');
   const {
     activeView, setActiveView, isNavOpen, setIsNavOpen,
     showResetModal, setShowResetModal, confirmReset,
@@ -173,6 +176,7 @@ const Finance = () => {
     totalCash, totalInvest, netWorth,
     provisionUrssaf, totalSubs, totalEngagements,
     totalRevenus, revenuNet,
+    hideBalances, setHideBalances,
   } = useFinanceEngine();
 
   // ── Toasts ───────────────────────────────────────────────────────────────
@@ -206,6 +210,10 @@ const Finance = () => {
   const animatedNetWorth = useCountUp(netWorth,    700, dashboardMounted);
   const animatedCash     = useCountUp(totalCash,   500, dashboardMounted);
   const animatedInvest   = useCountUp(totalInvest, 600, dashboardMounted);
+
+  // Lecture réactive des transactions — utilisée par `intelligence` (score santé
+  // + delta M/M-1) pour refléter en live les saisies faites dans Liquidités.
+  const [txsLive] = useCloudSyncedValue(STORAGE_KEYS.TRANSACTIONS, [], transactionsSync);
 
   const total     = totalCash + totalInvest || 1;
   const cashPct   = Math.round((totalCash   / total) * 100);
@@ -260,10 +268,12 @@ const Finance = () => {
     : 0;
 
   // ── Intelligence financière ───────────────────────────────────────────────
+  // Lecture réactive des transactions (via useLocalStorage) → quand l'utilisateur
+  // ajoute une opération dans Liquidités, le score/dashboard se met à jour sans
+  // démontage du composant. Avant : lecture statique dans le useMemo → stale.
   const intelligence = useMemo(() => {
-    const health = computeHealthScore({ totalEngagements, totalRevenus });
-    let txs = [];
-    try { txs = JSON.parse(localStorage.getItem(STORAGE_KEYS.TRANSACTIONS) || '[]'); } catch {}
+    const health = computeHealthScore({ totalEngagements, totalRevenus, transactions: txsLive, assets });
+    const txs = txsLive;
     const now  = new Date();
     const curM = now.getMonth(), curY = now.getFullYear();
     const prevM = curM === 0 ? 11 : curM - 1;
@@ -292,7 +302,7 @@ const Finance = () => {
       snapshots,
       patriTrend,
     };
-  }, [totalEngagements, totalRevenus, snapshots, patriTrend]);
+  }, [totalEngagements, totalRevenus, snapshots, patriTrend, txsLive, assets]);
 
   const insight = useMemo(
     () => getInsight(intelligence, setActiveView),
@@ -446,19 +456,18 @@ const Finance = () => {
   }, []);
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] dark:bg-slate-950 text-slate-800 dark:text-slate-200 font-sans p-4 md:p-8 relative selection:bg-emerald-100 dark:selection:bg-emerald-900/50 transition-colors duration-150" translate="no">
+    <BalanceVisibilityContext.Provider value={hideBalances}>
+    <div data-theme={palette} className="min-h-screen bg-[#F8FAFC] dark:bg-slate-950 text-slate-800 dark:text-slate-200 font-sans p-4 md:p-8 relative selection:bg-emerald-100 dark:selection:bg-emerald-900/50 transition-colors duration-150" translate="no">
       <div className="fixed inset-0 z-0 pointer-events-none opacity-40 dark:hidden bg-[radial-gradient(#CBD5E1_1px,transparent_1px)] bg-size-[24px_24px]" />
       <div className="fixed inset-0 z-0 pointer-events-none hidden dark:block opacity-40 bg-[radial-gradient(#1E293B_1px,transparent_1px)] bg-size-[24px_24px]" />
 
       <ToastContainer toasts={toasts} onDismiss={removeToast} />
 
-      {showResetModal && (
-        <ConfirmModal
-          message="Toutes les données Finance seront réinitialisées. Cette action est irréversible."
-          onConfirm={confirmReset}
-          onCancel={() => setShowResetModal(false)}
-        />
-      )}
+      <FinanceResetModal
+        isOpen={showResetModal}
+        onClose={() => setShowResetModal(false)}
+        onConfirm={confirmReset}
+      />
 
       <div className="max-w-350 mx-auto relative z-10">
 
@@ -479,6 +488,17 @@ const Finance = () => {
               Finance
             </h1>
           </div>
+
+          {/* Toggle masquer soldes */}
+          <button
+            type="button"
+            onClick={() => setHideBalances(v => !v)}
+            aria-label={hideBalances ? 'Afficher les soldes' : 'Masquer les soldes'}
+            title={hideBalances ? 'Afficher les soldes' : 'Masquer les soldes'}
+            className="p-3 bg-white dark:bg-slate-900 rounded-xl shadow-sm border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 transition-colors active:scale-95 cursor-pointer"
+          >
+            {hideBalances ? <EyeOff size={18} strokeWidth={2.5} /> : <Eye size={18} strokeWidth={2.5} />}
+          </button>
 
           {/* Dropdown */}
           <div className="relative w-full lg:w-auto z-50">
@@ -908,15 +928,13 @@ const Finance = () => {
           {displayView !== 'dashboard' && (
             <div className="w-full">
               {displayView === 'cash'               && <Liquidites       accounts={accounts} setAccounts={setAccounts} subs={subs} setActiveView={setActiveView} totalRevenus={totalRevenus} totalEngagements={totalEngagements} revenuNet={revenuNet} />}
-              {displayView === 'liquidites-history' && <LiquiditesHistory setActiveView={setActiveView} />}
               {displayView === 'assets'             && <Patrimoine        assets={assets}    setAssets={setAssets} setActiveView={setActiveView} />}
-              {displayView === 'patrimoine-history' && <PatrimoineHistory assets={assets}    setActiveView={setActiveView} />}
               {displayView === 'charges'            && <Charges        subs={subs} setSubs={setSubs} charges={charges} setCharges={setCharges} caMensuel={caMensuel} setCaMensuel={setCaMensuel} setActiveView={setActiveView} />}
-              {displayView === 'charges-history'   && <ChargesHistory subs={subs} charges={charges} ca={ca} setActiveView={setActiveView} />}
               {displayView === 'revenus'            && <Revenus        charges={charges} caMensuel={caMensuel} ca={ca} setActiveView={setActiveView} />}
-              {displayView === 'revenus-history'   && <RevenusHistory subs={subs} charges={charges} ca={ca} setActiveView={setActiveView} />}
               {displayView === 'comparatif'        && <Comparatif     setActiveView={setActiveView} />}
-              {displayView === 'timeline'          && <FinanceTimeline setActiveView={setActiveView} />}
+              {/* Les vues historiques individuelles redirigent vers la Timeline unifiée */}
+              {['timeline', 'liquidites-history', 'patrimoine-history', 'charges-history', 'revenus-history'].includes(displayView)
+                && <FinanceTimeline setActiveView={setActiveView} currentNetWorth={netWorth} />}
             </div>
           )}
         </div>
@@ -952,6 +970,7 @@ const Finance = () => {
         )}
       </div>
     </div>
+    </BalanceVisibilityContext.Provider>
   );
 };
 

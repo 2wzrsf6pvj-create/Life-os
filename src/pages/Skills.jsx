@@ -1,16 +1,28 @@
-import React, { useRef, useCallback, useMemo, useState, useEffect } from 'react';
+import React, { useRef, useMemo, useState, useEffect } from 'react';
 import { getIcon, ICON_SETS, ICONS } from '../utils/icons';
 const {
-  ChevronLeft, Plus, TrendingUp, Handshake, Brain, Clock,
+  ChevronLeft, Plus, Trophy, Handshake, Brain, Clock,
   Lightbulb, ShieldCheck, Briefcase, Star, BookOpen,
   Trash2, X, DownloadCloud, UploadCloud, CheckCircle2, AlertCircle,
   ArrowUpDown, SlidersHorizontal,
 } = ICONS;
 import { Link } from 'react-router-dom';
 
-import CatalogModal from '../components/skills/CatalogModal';
-import SkillCard    from '../components/skills/SkillCard';
-import { useSkillsEngine, MAX_SKILLS, useLocalStorage } from '../hooks/useSkillsEngine';
+import CatalogModal      from '../components/skills/CatalogModal';
+import SkillCard         from '../components/skills/SkillCard';
+import BadgeUnlockToast  from '../components/skills/BadgeUnlockToast';
+import StarterPackModal  from '../components/shared/StarterPackModal';
+import AddItemModal      from '../components/shared/AddItemModal';
+import { useSkillsEngine, MAX_SKILLS } from '../hooks/useSkillsEngine';
+import { useLocalStorage } from '../hooks/useLocalStorage';
+
+// Starter pack éditorial — 6 facettes essentielles et transverses
+const SKILLS_STARTER = {
+  Relations:      ['Écoute active'],
+  Caractère:      ['Intégrité', 'Patience'],
+  Discipline:     ['Focus profond', 'Routines matinales'],
+  'Vie intérieure': ['Méditation'],
+};
 
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -76,12 +88,16 @@ const ConfirmModal = ({ message, onConfirm, onCancel }) => {
 // ─────────────────────────────────────────────────────────────────────────────
 // OPTIONS DE TRI
 // ─────────────────────────────────────────────────────────────────────────────
+import { STATUS as FACET_STATUS } from '../lib/skillFacets';
+
 const SORT_OPTIONS = [
-  { key: 'recent',     label: 'Récent'       },
-  { key: 'level_desc', label: 'Niveau ↓'     },
+  { key: 'recent',     label: 'Récent'        },
+  { key: 'level_desc', label: 'Niveau ↓'      },
   { key: 'progress',   label: 'Progression ↓' },
-  { key: 'todo',       label: 'À faire'       },
+  { key: 'toexplore',  label: 'À explorer'    },
 ];
+
+const isMastered = (f) => f.status === FACET_STATUS.MASTERED || f.done === true;
 
 const sortSkills = (skills, sortKey) => {
   const s = [...skills];
@@ -90,13 +106,16 @@ const sortSkills = (skills, sortKey) => {
       return s.sort((a, b) => b.level - a.level || b.currentXp - a.currentXp);
     case 'progress': {
       const pct = sk => sk.subSkills.length > 0
-        ? sk.subSkills.filter(s => s.done).length / sk.subSkills.length
+        ? sk.subSkills.filter(isMastered).length / sk.subSkills.length
         : 0;
       return s.sort((a, b) => pct(b) - pct(a));
     }
-    case 'todo': {
-      const remaining = sk => sk.subSkills.filter(s => !s.done).length;
-      return s.sort((a, b) => remaining(b) - remaining(a));
+    case 'toexplore': {
+      // Compétences avec le plus de facettes non acquises (hors "en-cours")
+      const untouched = sk => sk.subSkills.filter(
+        f => f.status === FACET_STATUS.UNTOUCHED || (f.status === undefined && !f.done)
+      ).length;
+      return s.sort((a, b) => untouched(b) - untouched(a));
     }
     default: return s; // 'recent' = ordre d'insertion (déjà trié)
   }
@@ -113,21 +132,30 @@ const Skills = () => {
     showCatalog, setShowCatalog,
     confirmModal, setConfirmModal,
     toast,
-    importFromCatalog, handleAddSkill,
-    addSubSkill, toggleSubSkill,
+    badgeToast, dismissBadgeToast,
+    importFacetsFromCatalog, handleAddSkill,
+    addSubSkill, cycleFacetStatus,
     addSubSkillResource, removeSubSkillResource,
-    reorderSubSkill,
+    setFacetLinkedHabits,
     deleteSkill, confirmDelete,
     exportSkills, importSkills,
     MAX_SUB_SKILLS, MAX_RESOURCES,
   } = useSkillsEngine();
 
-  // ── Persistance vue par carte ────────────────────────────────────────────
-  // cardViews : { [skillId]: 'list' | 'roadmap' }
-  const [cardViews, setCardViews] = useLocalStorage('life_os_skills_views', {});
-  const handleViewChange = useCallback((skillId, view) => {
-    setCardViews(prev => ({ ...prev, [skillId]: view }));
-  }, [setCardViews]);
+  // ── Ajout libre d'une facette (picker de parent + XP) ────────────────────
+  const [showAddItem, setShowAddItem] = useState(false);
+
+  // ── Starter pack : auto-affichage si arbre vide et jamais vu ──────────────
+  const [starterSeen, setStarterSeen] = useLocalStorage('life_os_skills_starter_seen', false);
+  const [showStarter, setShowStarter] = useState(false);
+
+  useEffect(() => {
+    if (skills.length === 0 && !starterSeen) {
+      setShowStarter(true);
+    }
+  }, [skills.length, starterSeen]);
+
+  const dismissStarter = () => { setShowStarter(false); setStarterSeen(true); };
 
   // ── Tri ───────────────────────────────────────────────────────────────────
   const [sortKey, setSortKey] = useLocalStorage('life_os_skills_sort', 'recent');
@@ -141,24 +169,59 @@ const Skills = () => {
   );
 
   const atSkillLimit  = skills.length >= MAX_SKILLS;
-  const existingTitles = useMemo(() => skills.map(s => s.title), [skills]);
   const currentSortLabel = SORT_OPTIONS.find(o => o.key === sortKey)?.label ?? 'Trier';
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] dark:bg-slate-950 text-slate-800 dark:text-slate-200 font-sans p-4 md:p-8 relative transition-colors duration-500" translate="no">
+    <div className="min-h-screen bg-[#F8FAFC] dark:bg-slate-950 text-slate-800 dark:text-slate-200 font-sans p-4 md:p-8 relative transition-colors duration-500 animate-in fade-in slide-in-from-bottom-2 duration-300" translate="no">
 
       {/* BACKGROUND */}
       <div className="fixed inset-0 z-0 pointer-events-none opacity-40 dark:hidden bg-[radial-gradient(#CBD5E1_1px,transparent_1px)] bg-[size:24px_24px]" />
       <div className="fixed inset-0 z-0 pointer-events-none hidden dark:block opacity-40 bg-[radial-gradient(#1E293B_1px,transparent_1px)] bg-[size:24px_24px]" />
 
       <Toast toast={toast} />
+      <BadgeUnlockToast badge={badgeToast} onDismiss={dismissBadgeToast} />
+
+      <AddItemModal
+        isOpen={showAddItem}
+        onClose={() => setShowAddItem(false)}
+        title="Ajouter une facette"
+        subtitle="Choisis la compétence où la placer, puis son niveau de difficulté."
+        unitLabel="facette"
+        parentLabel="compétence"
+        parents={skills.map((s) => ({ id: s.id, title: s.title }))}
+        xpLevels={[20, 50, 80]}
+        accent="purple"
+        onSubmit={({ parentId, label, xp }) => {
+          addSubSkill(parentId, label, xp);
+          setShowAddItem(false);
+        }}
+      />
+
+      <StarterPackModal
+        isOpen={showStarter}
+        onClose={dismissStarter}
+        title="Ton arbre de compétences"
+        subtitle="Voici 6 facettes essentielles, choisies pour lancer une base équilibrée."
+        unitLabel="facette"
+        groupByLabel="compétence"
+        accent="purple"
+        selection={SKILLS_STARTER}
+        onAccept={() => {
+          importFacetsFromCatalog(SKILLS_STARTER);
+          dismissStarter();
+        }}
+        onOpenCatalog={() => {
+          dismissStarter();
+          setShowCatalog(true);
+        }}
+      />
 
       <CatalogModal
         isOpen={showCatalog}
         onClose={() => setShowCatalog(false)}
-        onImport={importFromCatalog}
+        onImport={importFacetsFromCatalog}
         getIcon={getIcon}
-        existingTitles={existingTitles}
+        existingSkills={skills}
       />
 
       {confirmModal && (
@@ -178,88 +241,106 @@ const Skills = () => {
           </Link>
           <div>
             <h1 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
-              <TrendingUp className="text-blue-600 dark:text-blue-400" /> Arbre de Compétences
+              <Trophy className="text-purple-600 dark:text-purple-400" /> Arbre de Compétences
             </h1>
-            <div className="flex items-center gap-3 mt-0.5">
-              <p className="text-slate-500 dark:text-slate-400 text-sm font-medium">
-                Niveau Global : {totalLevel}
-              </p>
-              <span className={`text-xs font-black px-2 py-0.5 rounded-md transition-colors ${
-                atSkillLimit
-                  ? 'bg-red-100 dark:bg-red-900/20 text-red-600 dark:text-red-400'
-                  : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
-              }`}>
-                {skills.length}/{MAX_SKILLS}
-              </span>
+            {/* Bloc méta (tri, export, niveau global) masqué sous 2 compétences.
+                Avec 1 seule compétence, ces contrôles n'ont pas d'utilité
+                (rien à trier, peu à exporter, le niveau est visible sur la
+                carte elle-même). Apparaît dès la 2e compétence. */}
+            {skills.length >= 2 && (
+              <div className="flex items-center gap-3 mt-0.5">
+                <p className="text-slate-500 dark:text-slate-400 text-sm font-medium">
+                  Niveau Global : {totalLevel}
+                </p>
+                <span className={`text-xs font-black px-2 py-0.5 rounded-md transition-colors ${
+                  atSkillLimit
+                    ? 'bg-red-100 dark:bg-red-900/20 text-red-600 dark:text-red-400'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+                }`}>
+                  {skills.length}/{MAX_SKILLS}
+                </span>
 
-              {/* Export / Import */}
-              <div className="flex items-center gap-1 border-l border-slate-200 dark:border-slate-700 pl-3">
-                <button type="button" onClick={exportSkills}
-                  title="Exporter les compétences" aria-label="Exporter les compétences"
-                  className="p-1.5 text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-900/20 rounded-lg transition-colors">
-                  <DownloadCloud size={15} />
-                </button>
-                <button type="button" onClick={() => fileInputRef.current?.click()}
-                  title="Importer des compétences" aria-label="Importer des compétences"
-                  className="p-1.5 text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 rounded-lg transition-colors">
-                  <UploadCloud size={15} />
-                </button>
-                <input type="file" ref={fileInputRef} onChange={importSkills} accept=".json" className="hidden" />
+                {/* Export / Import */}
+                <div className="flex items-center gap-1 border-l border-slate-200 dark:border-slate-700 pl-3">
+                  <button type="button" onClick={exportSkills}
+                    title="Exporter les compétences" aria-label="Exporter les compétences"
+                    className="p-1.5 text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-900/20 rounded-lg transition-colors">
+                    <DownloadCloud size={15} />
+                  </button>
+                  <button type="button" onClick={() => fileInputRef.current?.click()}
+                    title="Importer des compétences" aria-label="Importer des compétences"
+                    className="p-1.5 text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 rounded-lg transition-colors">
+                    <UploadCloud size={15} />
+                  </button>
+                  <input type="file" ref={fileInputRef} onChange={importSkills} accept=".json" className="hidden" />
+                </div>
+
+                {/* Tri — dropdown */}
+                <div className="relative border-l border-slate-200 dark:border-slate-700 pl-3">
+                  <button type="button" onClick={() => setShowSortMenu(v => !v)}
+                    className="flex items-center gap-1.5 text-xs font-bold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 px-2 py-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+                    <SlidersHorizontal size={13} />
+                    <span className="hidden md:inline">{currentSortLabel}</span>
+                    <ArrowUpDown size={11} className="opacity-50" />
+                  </button>
+
+                  {showSortMenu && (
+                    <>
+                      {/* Overlay pour fermer au clic extérieur */}
+                      <div className="fixed inset-0 z-10" onClick={() => setShowSortMenu(false)} />
+                      <div className="absolute top-full left-0 mt-1.5 z-20 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-lg overflow-hidden min-w-[150px] animate-in fade-in slide-in-from-top-2 duration-150">
+                        {SORT_OPTIONS.map(opt => (
+                          <button key={opt.key} type="button"
+                            onClick={() => { setSortKey(opt.key); setShowSortMenu(false); }}
+                            className={`w-full text-left px-4 py-2.5 text-xs font-bold transition-colors flex items-center justify-between gap-3 ${
+                              sortKey === opt.key
+                                ? 'bg-purple-50 dark:bg-purple-900/20 text-purple-700 dark:text-purple-400'
+                                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                            }`}>
+                            {opt.label}
+                            {sortKey === opt.key && <span className="text-purple-500 dark:text-purple-400">✓</span>}
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  )}
+                </div>
               </div>
-
-              {/* Tri — dropdown */}
-              <div className="relative border-l border-slate-200 dark:border-slate-700 pl-3">
-                <button type="button" onClick={() => setShowSortMenu(v => !v)}
-                  className="flex items-center gap-1.5 text-xs font-bold text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 px-2 py-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
-                  <SlidersHorizontal size={13} />
-                  <span className="hidden md:inline">{currentSortLabel}</span>
-                  <ArrowUpDown size={11} className="opacity-50" />
-                </button>
-
-                {showSortMenu && (
-                  <>
-                    {/* Overlay pour fermer au clic extérieur */}
-                    <div className="fixed inset-0 z-10" onClick={() => setShowSortMenu(false)} />
-                    <div className="absolute top-full left-0 mt-1.5 z-20 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-lg overflow-hidden min-w-[150px] animate-in fade-in slide-in-from-top-2 duration-150">
-                      {SORT_OPTIONS.map(opt => (
-                        <button key={opt.key} type="button"
-                          onClick={() => { setSortKey(opt.key); setShowSortMenu(false); }}
-                          className={`w-full text-left px-4 py-2.5 text-xs font-bold transition-colors flex items-center justify-between gap-3 ${
-                            sortKey === opt.key
-                              ? 'bg-blue-50 dark:bg-blue-900/20 text-blue-700 dark:text-blue-400'
-                              : 'text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
-                          }`}>
-                          {opt.label}
-                          {sortKey === opt.key && <span className="text-blue-500 dark:text-blue-400">✓</span>}
-                        </button>
-                      ))}
-                    </div>
-                  </>
-                )}
-              </div>
-            </div>
+            )}
           </div>
         </div>
 
         {/* Actions */}
-        <div className="flex gap-2 w-full md:w-auto">
+        <div className="flex gap-2 w-full md:w-auto flex-wrap">
           <button type="button" onClick={() => setShowCatalog(true)} disabled={atSkillLimit}
             className="flex items-center gap-2 px-4 py-2 bg-purple-50 dark:bg-purple-900/20 text-purple-700 dark:text-purple-400 font-bold text-sm rounded-xl border border-purple-100 dark:border-purple-800/50 hover:bg-purple-100 dark:hover:bg-purple-900/40 transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
             <BookOpen size={18} />
-            <span className="hidden md:inline">Ouvrir le Catalogue</span>
+            <span className="hidden md:inline">Catalogue</span>
           </button>
 
+          {/* Ajout libre d'une facette — picker de parent + XP */}
+          {skills.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowAddItem(true)}
+              className="flex items-center gap-2 px-4 py-2 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 font-bold text-sm rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+            >
+              <Plus size={18} />
+              <span className="hidden md:inline">Facette</span>
+            </button>
+          )}
+
           <form onSubmit={handleAddSkill}
-            className="flex gap-2 bg-white dark:bg-slate-900 p-1.5 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm focus-within:ring-2 focus-within:ring-blue-100 dark:focus-within:ring-blue-900/30 transition-all">
+            className="flex gap-2 bg-white dark:bg-slate-900 p-1.5 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm focus-within:ring-2 focus-within:ring-purple-100 dark:focus-within:ring-purple-900/30 transition-all">
             <input type="text"
-              placeholder={atSkillLimit ? `Limite atteinte (${MAX_SKILLS})` : 'Ou personnalisé...'}
+              placeholder={atSkillLimit ? `Limite atteinte (${MAX_SKILLS})` : 'Nouvelle compétence...'}
               disabled={atSkillLimit}
               className="px-4 py-2 text-sm focus:outline-none w-full md:w-48 bg-transparent text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 disabled:opacity-50"
               value={newSkillName}
               onChange={e => setNewSkillName(e.target.value)}
             />
             <button type="submit" disabled={atSkillLimit}
-              className="bg-slate-900 dark:bg-slate-700 text-white px-3 py-2 rounded-lg text-sm font-bold hover:bg-slate-800 dark:hover:bg-slate-600 transition-all shadow-md disabled:opacity-40 disabled:cursor-not-allowed">
+              className="bg-purple-600 dark:bg-purple-700 text-white px-3 py-2 rounded-lg text-sm font-bold hover:bg-purple-700 dark:hover:bg-purple-600 transition-all shadow-md disabled:opacity-40 disabled:cursor-not-allowed">
               <Plus size={18} />
             </button>
           </form>
@@ -274,15 +355,13 @@ const Skills = () => {
             skill={skill}
             getIcon={getIcon}
             onDelete={deleteSkill}
-            onToggleSubSkill={toggleSubSkill}
+            onCycleFacetStatus={cycleFacetStatus}
             onAddSubSkill={addSubSkill}
             onAddSubSkillResource={addSubSkillResource}
             onRemoveSubSkillResource={removeSubSkillResource}
-            onReorderSubSkill={reorderSubSkill}
+            onSetFacetLinkedHabits={setFacetLinkedHabits}
             maxSubSkills={MAX_SUB_SKILLS}
             maxResources={MAX_RESOURCES}
-            view={cardViews[skill.id] ?? 'list'}
-            onViewChange={handleViewChange}
           />
         ))}
 

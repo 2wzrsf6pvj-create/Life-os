@@ -78,18 +78,11 @@ const loadTasks = (todayISO, today) => {
 // ─────────────────────────────────────────────────────────────────────────────
 export const LogisticsCard = () => {
   const navigate = useNavigate();
-  const [mounted, setMounted] = useState(false);
 
   const today    = new Date(); today.setHours(0, 0, 0, 0);
   const todayISO = `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,'0')}-${String(today.getDate()).padStart(2,'0')}`;
 
   const [allTasks, setAllTasks] = useState(() => loadTasks(todayISO, today));
-
-  // Refresh au montage
-  useEffect(() => {
-    const t = setTimeout(() => setMounted(true), 80);
-    return () => clearTimeout(t);
-  }, []);
 
   // Listener storage — se met à jour quand une tâche est complétée/ajoutée n'importe où
   useEffect(() => {
@@ -124,7 +117,7 @@ export const LogisticsCard = () => {
       <div className="flex gap-2 mt-2 mb-4">
         <button type="button"
           onClick={e => { e.preventDefault(); e.stopPropagation(); navigate('/logistics', { state: { initialView: 'alerts' } }); }}
-          className={`flex-1 p-2 rounded-lg text-center border transition-all duration-500 active:scale-95 hover:brightness-95 cursor-pointer ${mounted ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-3'} ${
+          className={`flex-1 p-2 rounded-lg text-center border transition-colors duration-300 cursor-pointer ${
             urgentCount > 0
               ? 'bg-rose-50 dark:bg-rose-900/20 border-rose-100 dark:border-rose-800/30 text-rose-600 dark:text-rose-400'
               : 'bg-slate-50 dark:bg-slate-800/50 border-slate-100 dark:border-slate-700/50 text-slate-400 dark:text-slate-500'
@@ -138,12 +131,11 @@ export const LogisticsCard = () => {
 
         <button type="button"
           onClick={e => { e.preventDefault(); e.stopPropagation(); navigate('/logistics', { state: { initialView: 'operations' } }); }}
-          className={`flex-1 p-2 rounded-lg text-center border transition-all duration-500 active:scale-95 hover:brightness-95 cursor-pointer ${mounted ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-3'} ${
+          className={`flex-1 p-2 rounded-lg text-center border transition-colors duration-300 cursor-pointer ${
             allTasks.length > 0
               ? 'bg-amber-50 dark:bg-amber-900/20 border-amber-100 dark:border-amber-800/30 text-amber-600 dark:text-amber-400'
               : 'bg-slate-50 dark:bg-slate-800/50 border-slate-100 dark:border-slate-700/50 text-slate-400 dark:text-slate-500'
-          }`}
-          style={{ transitionDelay: '80ms' }}>
+          }`}>
           <div className="font-black text-lg flex items-center justify-center gap-1">
             <ListTodo size={13} className="opacity-70" aria-hidden="true" /> {allTasks.length}
           </div>
@@ -170,8 +162,7 @@ export const LogisticsCard = () => {
                   allDone
                     ? 'border-emerald-100 dark:border-emerald-800/30'
                     : 'border-slate-100 dark:border-slate-700/50 hover:border-orange-200 dark:hover:border-orange-800/40'
-                } ${mounted ? 'opacity-100 translate-x-0' : 'opacity-0 translate-x-3'}`}
-                style={{ transitionDelay: `${160 + i * 80}ms`, transitionProperty: 'opacity, transform, background-color, box-shadow' }}
+                }`}
               >
                 {/* Ligne principale */}
                 <div className="flex items-center gap-2">
@@ -204,8 +195,7 @@ export const LogisticsCard = () => {
         ) : (
           <div
             onClick={e => { e.preventDefault(); e.stopPropagation(); navigate('/logistics', { state: { initialView: 'operations' } }); }}
-            className={`flex flex-col items-center justify-center py-3 bg-slate-50/50 dark:bg-slate-800/30 rounded-xl border border-dashed border-slate-200 dark:border-slate-700/50 hover:bg-orange-50/50 dark:hover:bg-orange-900/20 hover:border-orange-300 transition-all duration-300 cursor-pointer group h-full ${mounted ? 'opacity-100 scale-100' : 'opacity-0 scale-95'}`}
-            style={{ transitionDelay: '160ms' }}
+            className="flex flex-col items-center justify-center py-3 bg-slate-50/50 dark:bg-slate-800/30 rounded-xl border border-dashed border-slate-200 dark:border-slate-700/50 hover:bg-orange-50/50 dark:hover:bg-orange-900/20 hover:border-orange-300 transition-all duration-300 cursor-pointer group h-full"
           >
             <Check size={20} className="text-emerald-400 dark:text-emerald-500 mb-1 group-hover:hidden" aria-hidden="true" />
             <Plus size={20} className="text-orange-400 mb-1 hidden group-hover:block group-hover:scale-110 transition-all" aria-hidden="true" />

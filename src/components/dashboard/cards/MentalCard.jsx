@@ -43,7 +43,7 @@ export const MentalCard = ({ data = {} }) => {
           {[
             { id: 'dojo',    icon: Target,   color: 'text-purple-500 dark:text-purple-400', label: 'Dojo',          count: data?.flashcardsDue || 0, unit: 'à réviser', urgent: (data?.flashcardsDue || 0) > 0, hover: 'hover:border-purple-200 dark:hover:border-purple-700/50' },
             { id: 'journal', icon: PenTool,  color: 'text-blue-500 dark:text-blue-400',     label: 'Journal Intime', count: data?.journalCount   || 0, unit: 'entrées',   urgent: false,                          hover: 'hover:border-blue-200 dark:hover:border-blue-700/50'   },
-            { id: 'library', icon: BookOpen, color: 'text-emerald-500 dark:text-emerald-400', label: 'La Matrice',  count: data?.libraryCount   || 0, unit: 'livres',    urgent: false,                          hover: 'hover:border-emerald-200 dark:hover:border-emerald-700/50' },
+            { id: 'library', icon: BookOpen, color: 'text-emerald-500 dark:text-emerald-400', label: 'L\'Atelier',  count: data?.libraryCount   || 0, unit: 'livres',    urgent: false,                          hover: 'hover:border-emerald-200 dark:hover:border-emerald-700/50' },
           ].map(({ id, icon: Icon, color, label, count, unit, urgent, hover }) => (
             <button
               key={label}

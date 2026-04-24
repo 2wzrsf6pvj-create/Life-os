@@ -1,25 +1,7 @@
 // ── src/hooks/useLogistics.js (ou chemin équivalent) ─────────────────────────
 import { useState, useCallback, useMemo } from 'react';
-import { syncToCalendar } from '../utils/calendarSync'; // ← ajuster le chemin si besoin
-
-export const useLocalStorage = (key, initialValue) => {
-  const [storedValue, setStoredValue] = useState(() => {
-    try {
-      const item = window.localStorage.getItem(key);
-      return item ? JSON.parse(item) : initialValue;
-    } catch (error) { return initialValue; }
-  });
-  const setValue = useCallback((value) => {
-    try {
-      setStoredValue(prev => {
-        const valueToStore = value instanceof Function ? value(prev) : value;
-        window.localStorage.setItem(key, JSON.stringify(valueToStore));
-        return valueToStore;
-      });
-    } catch (error) { console.error(error); }
-  }, [key]);
-  return [storedValue, setValue];
-};
+import { syncToCalendar } from '../lib/calendarSync'; // ← ajuster le chemin si besoin
+import { useLocalStorage } from './useLocalStorage';
 
 let _idCounter = 0;
 const genId = () => Date.now() * 1000 + (_idCounter++ % 1000);

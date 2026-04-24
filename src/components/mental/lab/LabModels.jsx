@@ -1,8 +1,22 @@
 import React, { useState, useMemo } from 'react';
 import { Lightbulb, Plus, Trash2, Edit3, Brain, Search, X, ArrowUpDown, TrendingUp, ArrowDownAZ } from 'lucide-react';
 import { THEMES, FRAMEWORKS } from './labData';
-import { useLocalStorage } from '../../../hooks/useSkillsEngine';
+import { useLocalStorage } from '../../../hooks/useLocalStorage';
 import LabModelForm, { ICON_OPTIONS, CATEGORY_OPTIONS } from './LabModelForm';
+
+// Couleurs stables par catégorie — renforce l'association visuelle couleur ↔ taxonomie
+// (distinct du themeKey d'un framework, qui est décoratif et spécifique à un modèle).
+const CATEGORY_BADGE = {
+  'Peurs':        'bg-rose-50 dark:bg-rose-900/20 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-800/50',
+  'Analyse':      'bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-800/50',
+  'Décision':     'bg-violet-50 dark:bg-violet-900/20 text-violet-600 dark:text-violet-400 border-violet-200 dark:border-violet-800/50',
+  'Productivité': 'bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/50',
+  'Stratégie':    'bg-indigo-50 dark:bg-indigo-900/20 text-indigo-600 dark:text-indigo-400 border-indigo-200 dark:border-indigo-800/50',
+  'Créativité':   'bg-fuchsia-50 dark:bg-fuchsia-900/20 text-fuchsia-600 dark:text-fuchsia-400 border-fuchsia-200 dark:border-fuchsia-800/50',
+  'Relationnel':  'bg-sky-50 dark:bg-sky-900/20 text-sky-600 dark:text-sky-400 border-sky-200 dark:border-sky-800/50',
+  'Finance':      'bg-teal-50 dark:bg-teal-900/20 text-teal-600 dark:text-teal-400 border-teal-200 dark:border-teal-800/50',
+};
+const DEFAULT_BADGE = 'bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700';
 
 const LabModels = ({ setActiveFramework, setFrameworkInputs, savedSessions = [] }) => {
   const [customFrameworks, setCustomFrameworks] = useLocalStorage('lab_custom_frameworks', []);
@@ -20,9 +34,13 @@ const LabModels = ({ setActiveFramework, setFrameworkInputs, savedSessions = [] 
     ...customFrameworks.map(fw => ({ ...fw, custom: true })),
   ], [customFrameworks]);
 
+  // Catégories = union des builtins (labData.js) + customs pour un filtre unifié
   const availableCategories = useMemo(() =>
-    [...new Set(customFrameworks.filter(fw => fw.category?.trim()).map(fw => fw.category.trim()))],
-    [customFrameworks]
+    [...new Set(allFrameworks
+      .filter(fw => typeof fw.category === 'string' && fw.category.trim())
+      .map(fw => fw.category.trim()))]
+      .sort((a, b) => a.localeCompare(b, 'fr')),
+    [allFrameworks]
   );
 
   const filteredFrameworks = useMemo(() => {
@@ -36,7 +54,7 @@ const LabModels = ({ setActiveFramework, setFrameworkInputs, savedSessions = [] 
       );
     }
     if (selectedCategory) {
-      result = result.filter(fw => !fw.custom || fw.category === selectedCategory);
+      result = result.filter(fw => fw.category === selectedCategory);
     }
     // Tri
     if (sortMode === 'usage') {
@@ -72,7 +90,7 @@ const LabModels = ({ setActiveFramework, setFrameworkInputs, savedSessions = [] 
       {/* Header */}
       <div className="flex items-center justify-between mb-5">
         <p className="text-xs font-black text-slate-400 dark:text-slate-500 uppercase tracking-widest transition-colors">
-          {filteredFrameworks.length}{(searchQuery || selectedCategory) ? ` / ${allFrameworks.length}` : ''} cadre{allFrameworks.length !== 1 ? 's' : ''}
+          {filteredFrameworks.length}{(searchQuery || selectedCategory) ? ` / ${allFrameworks.length}` : ''} modèle{allFrameworks.length !== 1 ? 's' : ''}
         </p>
         <div className="flex items-center gap-2">
           {/* Boutons de tri */}
@@ -181,9 +199,9 @@ const LabModels = ({ setActiveFramework, setFrameworkInputs, savedSessions = [] 
                         {uses}× utilisé
                       </div>
                     )}
-                    {fw.custom && (
-                      <div className={`absolute top-4 ${uses > 0 ? 'right-24' : 'right-4'} text-[9px] font-black uppercase tracking-widest px-2 py-1 bg-purple-50 dark:bg-purple-900/20 text-purple-600 dark:text-purple-400 border border-purple-100 dark:border-purple-800/50 rounded-lg`}>
-                        {fw.category || 'Custom'}
+                    {fw.category && (
+                      <div className={`absolute top-4 ${uses > 0 ? 'right-24' : 'right-4'} text-[9px] font-black uppercase tracking-widest px-2 py-1 rounded-lg border ${CATEGORY_BADGE[fw.category] || DEFAULT_BADGE}`}>
+                        {fw.category}
                       </div>
                     )}
 
@@ -213,7 +231,7 @@ const LabModels = ({ setActiveFramework, setFrameworkInputs, savedSessions = [] 
                           <span className="text-[9px] font-bold text-red-600 dark:text-red-400">Supprimer ?</span>
                           {uses > 0 && (
                             <span className="text-[8px] text-slate-400 dark:text-slate-500">
-                              {uses} session{uses > 1 ? 's' : ''} conservée{uses > 1 ? 's' : ''} sans contexte
+                              {uses} réflexion{uses > 1 ? 's' : ''} conservée{uses > 1 ? 's' : ''} sans contexte
                             </span>
                           )}
                           <div className="flex gap-1">

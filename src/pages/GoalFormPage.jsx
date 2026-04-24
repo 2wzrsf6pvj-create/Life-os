@@ -2,7 +2,7 @@ import React, { useEffect } from 'react';
 import { ArrowLeft, Target } from 'lucide-react';
 import { useNavigate, useParams, useLocation } from 'react-router-dom';
 import StrategicGoalForm from '../components/discipline/StrategicGoalForm';
-import { useLocalStorage } from '../hooks/useDisciplineEngine';
+import { useLocalStorage } from '../hooks/useLocalStorage';
 import { STORAGE_KEYS }   from '../constants/storageKeys';
 import { migrateGoal, formDataToGoal, goalToFormData } from '../components/discipline/GoalsCard';
 

@@ -1,6 +1,6 @@
 import React, { useState, useRef } from 'react';
 import { Plus, X, Check, GripVertical, Calendar } from 'lucide-react';
-import { syncToCalendar, removeFromCalendar } from '../../utils/calendarSync';
+import { syncToCalendar, removeFromCalendar } from '../../lib/calendarSync';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // HELPERS

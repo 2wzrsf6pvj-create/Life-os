@@ -1,11 +1,13 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   Bookmark, Bell, Calendar, Trophy, Repeat, Settings, AppWindow, Award,
-  CheckCircle2, AlertTriangle, CreditCard, Users, ListTodo, X, Search, Trash2,
+  BookOpen, CheckCircle2, AlertTriangle, CreditCard, Users, ListTodo, X, Search, Trash2, LogOut,
 } from 'lucide-react';
 import { Logo } from '../Logo';
 import { useAppContext } from '../../context/AppContext';
+import { useAuth } from '../../hooks/useAuth';
+import { nextRenewalDate } from '../../hooks/useSoftwareEngine';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // TOOLTIP
@@ -34,17 +36,8 @@ const daysUntil = (dateStr) => {
   return Math.round((target - today) / 86400000);
 };
 
-// ── Persistance ───────────────────────────────────────────────────────────────
-const READ_KEY      = 'life_os_notifs_read_v1';
-const DISMISSED_KEY = 'life_os_notifs_dismissed_v1';
-
-const loadSet = (key) => {
-  try { return new Set(JSON.parse(localStorage.getItem(key) || '[]')); }
-  catch { return new Set(); }
-};
-const saveSet = (key, set) => {
-  try { localStorage.setItem(key, JSON.stringify([...set])); } catch {}
-};
+// Le state read/dismissed est maintenant remonté dans AppContext (sync Supabase).
+// Les persistances localStorage y sont gérées. Plus de loadSet/saveSet ici.
 
 // ─────────────────────────────────────────────────────────────────────────────
 // GÉNÉRATION DES NOTIFICATIONS
@@ -75,8 +68,12 @@ const buildNotifs = () => {
     const apps = JSON.parse(localStorage.getItem('life_os_appstack_v2') || '[]');
     apps.forEach(app => {
       if (!app.subExpiry || !app.hasSub) return;
-      const days = daysUntil(app.subExpiry);
-      if (days !== null && days <= 30 && days >= 0) {
+      // Auto-roll selon billingCycle : la date saisie par l'user est un
+      // anchor, on calcule la prochaine échéance à venir pour l'affichage.
+      const nextDate = nextRenewalDate(app.subExpiry, app.billingCycle || 'monthly');
+      if (!nextDate) return;
+      const days = Math.round((nextDate.getTime() - new Date().setHours(0, 0, 0, 0)) / 86400000);
+      if (days >= 0 && days <= 30) {
         list.push({ id: `sub_${app.id || app.name}`, type: 'sub', icon: CreditCard, color: 'text-indigo-500 dark:text-indigo-400', bg: 'bg-indigo-50 dark:bg-indigo-900/20', border: 'border-indigo-100 dark:border-indigo-800/30', title: app.name, detail: days === 0 ? "Renouvellement aujourd'hui" : `Renouvellement dans ${days}j`, path: '/software' });
       }
     });
@@ -242,14 +239,34 @@ const NOTIF_KEYS = new Set([
 ]);
 
 const Header = ({ activeGoals = 0, systemScore = 0 }) => {
-  const { userProfile }  = useAppContext();
-  const [isNotifOpen,   setIsNotifOpen]   = useState(false);
-  const [readIds,       setReadIds]       = useState(() => loadSet(READ_KEY));
-  const [dismissedIds,  setDismissedIds]  = useState(() => loadSet(DISMISSED_KEY));
-  const [notifs,        setNotifs]        = useState(buildNotifs);
+  const {
+    userProfile,
+    notifsRead, setNotifsRead,
+    notifsDismissed, setNotifsDismissed,
+  } = useAppContext();
+  const { user, signOut } = useAuth();
+  const navigate = useNavigate();
+  const [isNotifOpen, setIsNotifOpen] = useState(false);
+  const [notifs,      setNotifs]      = useState(buildNotifs);
   const notifRef  = useRef(null);
   const greeting  = getGreeting();
-  const firstName = userProfile?.name ? userProfile.name.split(' ')[0] : 'Utilisateur';
+
+  // Conversion array (JSONB-friendly) → Set pour O(1) lookup à l'affichage.
+  const readIds      = useMemo(() => new Set(notifsRead),      [notifsRead]);
+  const dismissedIds = useMemo(() => new Set(notifsDismissed), [notifsDismissed]);
+
+  // Identité affichée : priorité au name du profil, fallback sur le prefix email
+  // (tout ce qui est avant le @) pour qu'un user qui vient juste de signup
+  // voit son identité avant d'avoir saisi son nom complet.
+  const emailPrefix = user?.email?.split('@')[0];
+  const displayName = userProfile?.name || emailPrefix || 'Utilisateur';
+  const firstName = displayName.split(' ')[0];
+  const avatarLetter = (userProfile?.name || emailPrefix || 'U').charAt(0).toUpperCase();
+
+  const handleSignOut = async () => {
+    await signOut();
+    navigate('/auth', { replace: true });
+  };
 
   const unreadNb = notifs.filter(n => !readIds.has(n.id) && !dismissedIds.has(n.id)).length;
 
@@ -280,37 +297,26 @@ const Header = ({ activeGoals = 0, systemScore = 0 }) => {
   }, [isNotifOpen]);
 
   const markRead = useCallback((id) => {
-    setReadIds(prev => {
-      const next = new Set(prev); next.add(id); saveSet(READ_KEY, next); return next;
-    });
-  }, []);
+    setNotifsRead(prev => prev.includes(id) ? prev : [...prev, id]);
+  }, [setNotifsRead]);
 
   const markAllRead = useCallback(() => {
-    setReadIds(prev => {
-      const next = new Set(prev);
-      notifs.filter(n => !dismissedIds.has(n.id)).forEach(n => next.add(n.id));
-      saveSet(READ_KEY, next);
-      return next;
-    });
-  }, [notifs, dismissedIds]);
+    const toAdd = notifs
+      .filter(n => !dismissedIds.has(n.id))
+      .map(n => n.id);
+    setNotifsRead(prev => Array.from(new Set([...prev, ...toAdd])));
+  }, [notifs, dismissedIds, setNotifsRead]);
 
   const clearRead = useCallback(() => {
     const readNotifIds = notifs
       .filter(n => readIds.has(n.id) && !dismissedIds.has(n.id))
       .map(n => n.id);
-    setDismissedIds(prev => {
-      const next = new Set(prev);
-      readNotifIds.forEach(id => next.add(id));
-      saveSet(DISMISSED_KEY, next);
-      return next;
-    });
-    setReadIds(prev => {
-      const next = new Set(prev);
-      readNotifIds.forEach(id => next.delete(id));
-      saveSet(READ_KEY, next);
-      return next;
-    });
-  }, [notifs, readIds, dismissedIds]);
+    if (readNotifIds.length === 0) return;
+    const readSet = new Set(readNotifIds);
+    // Les IDs lus passent en dismissed ; on les retire de read pour ne pas doubler.
+    setNotifsDismissed(prev => Array.from(new Set([...prev, ...readNotifIds])));
+    setNotifsRead(prev => prev.filter(id => !readSet.has(id)));
+  }, [notifs, readIds, dismissedIds, setNotifsRead, setNotifsDismissed]);
 
   return (
     <header className="flex flex-col md:flex-row justify-between items-center mb-16 gap-4 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md p-3 md:p-4 rounded-2xl shadow-sm border border-slate-100/60 dark:border-slate-800/60 sticky top-4 z-40 transition-all hover:bg-white/95 dark:hover:bg-slate-900/95 duration-500" translate="no">
@@ -385,9 +391,13 @@ const Header = ({ activeGoals = 0, systemScore = 0 }) => {
             <AppWindow size={18} className="transition-transform duration-300 ease-out group-hover:scale-110" aria-hidden="true" />
             <Tooltip label="Logiciels & Apps" colorClass="bg-indigo-600" />
           </Link>
-          <Link to="/skills" className="group relative hover:z-10 flex items-center justify-center p-2 text-slate-400 dark:text-slate-500 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-900/40 hover:shadow-lg hover:shadow-emerald-500/40 rounded-xl transition-all duration-200 active:scale-95">
+          <Link to="/skills" className="group relative hover:z-10 flex items-center justify-center p-2 text-slate-400 dark:text-slate-500 hover:text-purple-600 dark:hover:text-purple-400 hover:bg-purple-50 dark:hover:bg-purple-900/40 hover:shadow-lg hover:shadow-purple-500/40 rounded-xl transition-all duration-200 active:scale-95">
             <Award size={18} className="transition-transform duration-300 ease-out group-hover:scale-110" aria-hidden="true" />
-            <Tooltip label="Compétences" colorClass="bg-emerald-600" />
+            <Tooltip label="Compétences" colorClass="bg-purple-600" />
+          </Link>
+          <Link to="/knowledge" className="group relative hover:z-10 flex items-center justify-center p-2 text-slate-400 dark:text-slate-500 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/40 hover:shadow-lg hover:shadow-blue-500/40 rounded-xl transition-all duration-200 active:scale-95">
+            <BookOpen size={18} className="transition-transform duration-300 ease-out group-hover:scale-110" aria-hidden="true" />
+            <Tooltip label="Connaissances" colorClass="bg-blue-600" />
           </Link>
         </div>
 
@@ -444,15 +454,27 @@ const Header = ({ activeGoals = 0, systemScore = 0 }) => {
 
         <div className="flex items-center gap-3 pl-3 border-l border-slate-200 dark:border-slate-700 ml-1 transition-colors duration-500">
           <div className="text-right hidden sm:block">
-            <div className="text-xs font-bold text-slate-900 dark:text-white leading-tight transition-colors duration-500">{userProfile?.name || 'Utilisateur'}</div>
+            <div className="text-xs font-bold text-slate-900 dark:text-white leading-tight transition-colors duration-500">{displayName}</div>
             <div className="text-[10px] font-medium text-slate-400 dark:text-slate-500 transition-colors duration-500">
               {userProfile?.plan === 'pro' ? 'Pro Plan' : 'Gratuit'}
             </div>
           </div>
           <Link to="/settings" className="group relative hover:z-10 w-9 h-9 bg-slate-900 dark:bg-slate-700 rounded-full flex items-center justify-center text-white font-bold text-sm shadow-md ring-2 ring-white dark:ring-slate-800 hover:ring-indigo-300 dark:hover:ring-indigo-500 hover:shadow-xl hover:shadow-indigo-500/50 hover:scale-105 transition-all duration-200">
-            {userProfile?.name ? userProfile.name.charAt(0).toUpperCase() : 'U'}
+            {avatarLetter}
             <Tooltip label="Mon Profil" colorClass="bg-slate-900 dark:bg-slate-700" alignRight={true} />
           </Link>
+          {/* Logout — visible uniquement si user authentifié Supabase */}
+          {user && (
+            <button
+              type="button"
+              onClick={handleSignOut}
+              title="Se déconnecter"
+              className="group relative p-2 text-slate-400 dark:text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-900/20 rounded-full transition-all duration-200 active:scale-95"
+            >
+              <LogOut size={18} />
+              <Tooltip label="Déconnexion" colorClass="bg-rose-600 dark:bg-rose-700" alignRight={true} />
+            </button>
+          )}
         </div>
       </div>
     </header>

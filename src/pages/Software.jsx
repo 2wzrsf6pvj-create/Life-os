@@ -319,7 +319,7 @@ const Software = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] dark:bg-slate-950 text-slate-800 dark:text-slate-200 font-sans p-4 md:p-8 relative transition-colors duration-300" translate="no">
+    <div className="min-h-screen bg-[#F8FAFC] dark:bg-slate-950 text-slate-800 dark:text-slate-200 font-sans p-4 md:p-8 relative transition-colors duration-300 animate-in fade-in slide-in-from-bottom-2 duration-300" translate="no">
 
       <div className="fixed inset-0 z-0 pointer-events-none opacity-40 dark:hidden"
         style={{ backgroundImage: 'radial-gradient(#CBD5E1 1px, transparent 1px)', backgroundSize: '24px 24px' }} />

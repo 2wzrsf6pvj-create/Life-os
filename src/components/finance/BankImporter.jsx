@@ -4,7 +4,15 @@ import {
   ChevronRight, Loader2, RefreshCw, ShoppingBag, Coffee,
   Home, Car, Briefcase, Zap, Gift, Plane, Landmark, ArrowRightLeft, Plus,
 } from 'lucide-react';
-import { formatPrice, toNum } from '../../utils/helpers';
+import { formatPrice, toNum } from '../../lib/helpers';
+import {
+  guessCategory as _guessCategory,
+  toFrDate       as _toFrDate,
+  normDate       as _normDate,
+  parseAmt       as _parseAmt,
+  parseCSVText   as _parseCSVText,
+  isDuplicate    as _isDuplicate,
+} from '../../lib/bankImporter';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // CONSTANTES
@@ -29,131 +37,12 @@ const SUPPORTED_BANKS = [
   { id: 'generic',           name: 'Autre banque (CSV)', color: 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'         },
 ];
 
-// Patterns de catégorisation automatique
-const MERCHANT_PATTERNS = [
-  [/carrefour|auchan|leclerc|lidl|aldi|monoprix|casino|franprix|intermarché|super.?u|cora|picard|g20|biocoop/i, 'shopping'],
-  [/mcdonald|burger.?king|kfc|domino|sushi|restaurant|brasserie|bistro|starbucks|paul |brioche|subway|pizza|kebab|mcdo|quick/i, 'food'],
-  [/café|coffee|bar |boulang|patisserie|traiteur/i, 'food'],
-  [/sncf|ratp|taxi|uber|blablacar|essence|total.access|bp |esso|shell|autoroute|vinci|sanef|parking|péage/i, 'transport'],
-  [/edf|engie|orange |sfr |bouygues|free |eau |gaz |électricité|veolia|lyonnaise/i, 'bills'],
-  [/netflix|spotify|amazon.prime|apple |google |steam|playstation|disney|canal\+|deezer|adobe/i, 'bills'],
-  [/assurance|axa|maif|macif|matmut|groupama|allianz|mutuelle|prevoyance/i, 'bills'],
-  [/loyer|syndic|charges.co|habitat|foncier|logement/i, 'housing'],
-  [/ikea|bricomarché|leroy.merlin|castorama|brico.dépôt/i, 'housing'],
-  [/salaire|traitement|employeur|paie |primes/i, 'salary'],
-  [/airbnb|booking|hotel|ryanair|easyjet|transavia|corsair|voyages|booking/i, 'travel'],
-  [/amazon(?!.prime)|cdiscount|zalando|vinted|fnac|darty|boulanger|cultura/i, 'shopping'],
-  [/pharmacie|médecin|docteur|clinique|hopital|mutuelle.santé|optical/i, 'bills'],
-  [/gym|salle.de.sport|fitness|basic.fit|keep.cool/i, 'fun'],
-  [/cinema|théâtre|spectacle|concert|musée|fnac.spectacles/i, 'fun'],
-];
-
-const INCOME_PATTERNS = [
-  [/salaire|traitement|paie |solde.mensuel/i, 'salary'],
-  [/virement|remboursement|caf |aide|allocation/i, 'transfer'],
-  [/loyer.reçu|locataire/i, 'rental'],
-  [/freelance|prestation|honoraires|facture/i, 'freelance'],
-];
-
-const guessCategory = (label, isIncome) => {
-  if (isIncome) {
-    for (const [pat, cat] of INCOME_PATTERNS) if (pat.test(label)) return cat;
-    return 'other_in';
-  }
-  for (const [pat, cat] of MERCHANT_PATTERNS) if (pat.test(label)) return cat;
-  return 'shopping';
-};
-
-// ─────────────────────────────────────────────────────────────────────────────
-// PARSING HELPERS
-// ─────────────────────────────────────────────────────────────────────────────
-
-/** Convertit une date vers DD/MM/YYYY (format de stockage dans Liquidites) */
-const toFrDate = (raw) => {
-  if (!raw) return new Date().toLocaleDateString('fr-FR');
-  const s = raw.trim().replace(/['"]/g, '');
-
-  // YYYYMMDD[...] → OFX format
-  if (/^\d{8}/.test(s)) {
-    return `${s.slice(6, 8)}/${s.slice(4, 6)}/${s.slice(0, 4)}`;
-  }
-  // YYYY-MM-DD → ISO
-  if (/^\d{4}-\d{2}-\d{2}/.test(s)) {
-    const [y, m, d] = s.slice(0, 10).split('-');
-    return `${d}/${m}/${y}`;
-  }
-  // DD/MM/YYYY déjà au bon format
-  if (/^\d{2}\/\d{2}\/\d{4}$/.test(s)) return s;
-  // DD/MM/YY → DD/MM/20YY
-  if (/^\d{2}\/\d{2}\/\d{2}$/.test(s)) {
-    const [d, m, y] = s.split('/');
-    return `${d}/${m}/20${y}`;
-  }
-  // DD.MM.YYYY
-  if (/^\d{2}\.\d{2}\.\d{4}$/.test(s)) return s.replace(/\./g, '/');
-  return s;
-};
-
-/** Normalise un montant textuel en number.
- *  Gère les deux conventions : 1.500,50 (FR) et 1,500.50 (US/OFX)
- *  Règle : le dernier séparateur (,  ou .) est décimal ; les précédents sont milliers.
- */
-const parseAmt = (raw) => {
-  if (raw == null || raw === '') return null;
-  let s = String(raw).trim().replace(/[\s\u00a0]/g, ''); // espaces + nbsp
-  if (!s) return null;
-  const lastComma = s.lastIndexOf(',');
-  const lastDot   = s.lastIndexOf('.');
-  if (lastComma > lastDot) {
-    // Format FR : 1.500,50 → supprimer les points milliers, virgule → point
-    s = s.replace(/\./g, '').replace(',', '.');
-  } else {
-    // Format US : 1,500.50 → supprimer les virgules milliers
-    s = s.replace(/,/g, '');
-  }
-  s = s.replace(/[^-\d.]/g, '');
-  const v = parseFloat(s);
-  return isNaN(v) ? null : v;
-};
-
-/** Parser CSV avec gestion des champs entre guillemets */
-const parseCSVText = (text, sep = null) => {
-  const lines = text
-    .replace(/\r\n/g, '\n')
-    .replace(/\r/g, '\n')
-    .split('\n')
-    .filter((l) => l.trim());
-
-  // Détection du séparateur si non fourni
-  if (!sep) {
-    const first = lines[0] || '';
-    const semi  = (first.match(/;/g) || []).length;
-    const comma = (first.match(/,/g) || []).length;
-    const tab   = (first.match(/\t/g) || []).length;
-    sep = tab > semi && tab > comma ? '\t' : semi >= comma ? ';' : ',';
-  }
-
-  const parseRow = (line) => {
-    const fields = [];
-    let inQ = false, cur = '';
-    for (const ch of line) {
-      if (ch === '"')       { inQ = !inQ; }
-      else if (ch === sep && !inQ) { fields.push(cur.trim()); cur = ''; }
-      else                  { cur += ch; }
-    }
-    fields.push(cur.trim());
-    return fields.map((f) => f.replace(/^"|"$/g, '').trim());
-  };
-
-  const allRows = lines.map(parseRow);
-  // Trouver la ligne d'en-tête (première ligne non vide avec plusieurs colonnes)
-  const headerIdx = allRows.findIndex((r) => r.length > 2 && r.some((c) => /[a-zA-ZÀ-ÿ]{2,}/.test(c)));
-  if (headerIdx < 0) return { headers: [], rows: allRows };
-  return {
-    headers: allRows[headerIdx].map((h) => h.toLowerCase().trim()),
-    rows:    allRows.slice(headerIdx + 1).filter((r) => r.some((c) => c.trim())),
-  };
-};
+// Helpers purs importés depuis src/lib/bankImporter.js (source testable).
+// Alias locaux pour minimiser la diff avec le code existant.
+const guessCategory = _guessCategory;
+const toFrDate      = _toFrDate;
+const parseAmt      = _parseAmt;
+const parseCSVText  = _parseCSVText;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // DÉTECTION + PARSEURS PAR BANQUE
@@ -431,21 +320,10 @@ const PARSERS = {
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
-// DÉDUPLICATION
+// DÉDUPLICATION — helpers importés depuis src/lib/bankImporter.js
 // ─────────────────────────────────────────────────────────────────────────────
-const normDate = (d) => {
-  if (!d) return '';
-  if (d === "Aujourd'hui") return new Date().toLocaleDateString('fr-FR');
-  if (d === 'Hier') { const y = new Date(); y.setDate(y.getDate() - 1); return y.toLocaleDateString('fr-FR'); }
-  return d;
-};
-
-const isDuplicate = (parsed, existing) =>
-  existing.some((e) => {
-    const sameAmt  = Math.abs(e.amount - parsed.amount) < 0.02;
-    const sameDate = normDate(e.date) === parsed.date;
-    return sameAmt && sameDate;
-  });
+const normDate    = _normDate;
+const isDuplicate = _isDuplicate;
 
 
 // Catégories disponibles pour le select de la preview

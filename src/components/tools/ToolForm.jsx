@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { X, Tag, Clapperboard } from 'lucide-react';
-import { ICON_PALETTE } from '../../utils/emojiDB';
+import { ICON_PALETTE } from '../../data/emojiDB';
 import { CREATOR_CATEGORIES, CREATOR_CATEGORY_EMOJIS, CREATOR_THEMES } from '../../hooks/useToolsEngine';
 
 const isValidUrl = (url) => {

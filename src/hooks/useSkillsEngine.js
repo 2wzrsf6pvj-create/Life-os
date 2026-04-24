@@ -1,28 +1,25 @@
-import { useState, useCallback, useMemo } from 'react';
-
-// ─────────────────────────────────────────────────────────────────────────────
-// useLocalStorage — source unique
-// ─────────────────────────────────────────────────────────────────────────────
-export const useLocalStorage = (key, initialValue) => {
-  const [storedValue, setStoredValue] = useState(() => {
-    try {
-      const item = window.localStorage.getItem(key);
-      return item ? JSON.parse(item) : initialValue;
-    } catch { return initialValue; }
-  });
-
-  const setValue = useCallback((value) => {
-    try {
-      setStoredValue(prev => {
-        const valueToStore = value instanceof Function ? value(prev) : value;
-        window.localStorage.setItem(key, JSON.stringify(valueToStore));
-        return valueToStore;
-      });
-    } catch (e) { console.error(e); }
-  }, [key]);
-
-  return [storedValue, setValue];
-};
+import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
+import {
+  addXpToHistory,
+  pruneHistory,
+  sumXpSince,
+  weekStartISO,
+  monthStartISO,
+} from '../lib/xpHistory';
+import { findNewlyUnlocked } from '../lib/badges';
+import {
+  STATUS as FACET_STATUS,
+  nextStatus,
+  xpForStatus,
+  computeSkillXp,
+  migrateSubSkills,
+} from '../lib/skillFacets';
+import { mergeFacetsIntoSkills, countSelection } from '../lib/catalogMerge';
+import { SKILL_CATALOG } from '../data/skillCatalog';
+import { useLocalStorage } from './useLocalStorage';
+import { useCloudSyncedValue } from './useCloudSyncedValue';
+import { skillsSync, skillsXpHistorySync } from '../lib/skillsCloudSync';
+import { useAppContext } from '../context/AppContext';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // LIMITES
@@ -52,13 +49,12 @@ const genId = () => Date.now() * 1000 + (_idCounter++ % 1000);
 
 // ─────────────────────────────────────────────────────────────────────────────
 // MIGRATION
-// howTo (string) → resources (array)
-// Préserve les notes custom existantes en les convertissant en ressource 'practice'
+// 1. howTo (string) → resources (array) — legacy v1
+// 2. done: bool → status: 'non-abordé'|'en-cours'|'acquis' — passage au tri-state
+// Préserve les notes custom existantes en les convertissant en ressource 'practice'.
 // ─────────────────────────────────────────────────────────────────────────────
-const migrateSubSkill = (sub) => {
-  // Déjà migré
+const migrateSubSkillResources = (sub) => {
   if (Array.isArray(sub.resources)) return sub;
-
   const resources = [];
   if (sub.howTo && typeof sub.howTo === 'string' && sub.howTo.trim()) {
     resources.push({ id: genId(), type: 'practice', title: sub.howTo.trim(), url: '' });
@@ -68,22 +64,79 @@ const migrateSubSkill = (sub) => {
   return { ...rest, resources };
 };
 
-const migrateSkill = (skill) => ({
-  ...skill,
-  subSkills: (skill.subSkills || []).map(migrateSubSkill),
-});
+const migrateSkill = (skill) => {
+  // Ordre : resources d'abord, puis statut (sinon on opérerait sur { howTo })
+  const withResources = (skill.subSkills || []).map(migrateSubSkillResources);
+  return { ...skill, subSkills: migrateSubSkills(withResources) };
+};
 
 // ─────────────────────────────────────────────────────────────────────────────
 // MOTEUR
 // ─────────────────────────────────────────────────────────────────────────────
 export const useSkillsEngine = () => {
-  const [rawSkills,    setSkills]      = useLocalStorage('life_os_skills_v5', []);
-  const [newSkillName, setNewSkillName] = useState('');
-  const [showCatalog,  setShowCatalog]  = useState(false);
-  const [confirmModal, setConfirmModal] = useState(null);
-  const [toast,        setToast]        = useState(null);
+  const [rawSkills, setSkills]      = useCloudSyncedValue('life_os_skills_v5',            [], skillsSync);
+  const [xpHistory, setXpHistory]   = useCloudSyncedValue('life_os_skills_xp_history_v1', [], skillsXpHistorySync);
+  // Les badges sont synchronisés via AppContext (stockés dans user_profiles.skills_badges)
+  // car singleton par user + déjà dans le payload global.
+  const { skillsBadges: unlockedBadges, setSkillsBadges: setUnlockedBadges } = useAppContext();
+  const [newSkillName, setNewSkillName]   = useState('');
+  const [showCatalog,  setShowCatalog]    = useState(false);
+  const [confirmModal, setConfirmModal]   = useState(null);
+  const [toast,        setToast]          = useState(null);
+  const [badgeToast,   setBadgeToast]     = useState(null);
 
   const skills = useMemo(() => rawSkills.map(migrateSkill), [rawSkills]);
+
+  // Agrégats XP hebdo/mensuel — recalculés à chaque changement d'historique.
+  // Utilisés par le widget du Dashboard pour afficher la progression récente.
+  const xpStats = useMemo(() => ({
+    xpThisWeek:  sumXpSince(xpHistory, weekStartISO()),
+    xpThisMonth: sumXpSince(xpHistory, monthStartISO()),
+    xpAllTime:   sumXpSince(xpHistory, null),
+  }), [xpHistory]);
+
+  // ── Système de badges ─────────────────────────────────────────────────────
+  // File de badges à notifier — chaque déblocage sera affiché 3.5s puis le
+  // suivant prend le relais. On évite le spam si 3 badges débloqués d'un coup.
+  const badgeQueueRef = useRef([]);
+
+  // Au montage on ignore la détection initiale : les conditions pouvaient être
+  // déjà satisfaites dans une session précédente. On synchronise silencieusement.
+  const hasInitializedBadgesRef = useRef(false);
+
+  useEffect(() => {
+    const newlyUnlocked = findNewlyUnlocked({ skills, xpHistory }, unlockedBadges);
+    if (newlyUnlocked.length === 0) return;
+
+    // Persiste l'union des ids (évite re-déclenchements)
+    const newIds = newlyUnlocked.map((b) => b.id);
+    setUnlockedBadges((prev) => [...prev, ...newIds]);
+
+    // Première passe au montage : on persiste sans toast (badges rétroactifs).
+    if (!hasInitializedBadgesRef.current) {
+      hasInitializedBadgesRef.current = true;
+      return;
+    }
+
+    // Empile les nouveaux badges dans la file de toasts
+    badgeQueueRef.current.push(...newlyUnlocked);
+    if (!badgeToast) {
+      setBadgeToast(badgeQueueRef.current.shift() ?? null);
+    }
+  }, [skills, xpHistory, unlockedBadges, setUnlockedBadges, badgeToast]);
+
+  // Avance la file : quand le toast courant disparaît, on pop le suivant.
+  useEffect(() => {
+    if (!badgeToast) return;
+    const t = setTimeout(() => {
+      setBadgeToast(badgeQueueRef.current.shift() ?? null);
+    }, 3500);
+    return () => clearTimeout(t);
+  }, [badgeToast]);
+
+  const dismissBadgeToast = useCallback(() => {
+    setBadgeToast(badgeQueueRef.current.shift() ?? null);
+  }, []);
 
   // ── Toast ─────────────────────────────────────────────────────────────────
   const showToast = useCallback((message, type = 'error', duration = 3000) => {
@@ -91,31 +144,34 @@ export const useSkillsEngine = () => {
     setTimeout(() => setToast(null), duration);
   }, []);
 
-  // ── Import catalogue ──────────────────────────────────────────────────────
-  const importFromCatalog = useCallback((preset) => {
+  // ── Import catalogue (cherry-pick à la facette) ───────────────────────────
+  // selection : { [categoryTitle]: string[] (facet labels) }
+  // Délègue toute la logique métier au module pur catalogMerge pour testabilité.
+  const importFacetsFromCatalog = useCallback((selection) => {
+    const total = countSelection(selection);
+    if (total === 0) return;
+
     setSkills(prev => {
-      if (prev.length >= MAX_SKILLS) {
-        showToast(`Limite atteinte (${MAX_SKILLS} compétences max).`);
-        return prev;
-      }
-      const newSkill = {
-        id:        genId(),
-        title:     preset.title,
-        level:     1,
-        currentXp: 0,
-        targetXp:  LEVELS[0].target,
-        color:     preset.color,
-        icon:      preset.icon,
-        subSkills: preset.subSkills.slice(0, MAX_SUB_SKILLS).map(sub => {
-          // sub peut être string (legacy), { label, xp, howTo } (v1), ou { label, xp, resources } (v2)
-          const label     = typeof sub === 'string' ? sub : sub.label;
-          const xp        = typeof sub === 'string' ? 50 : (sub.xp ?? 50);
-          const rawRes    = typeof sub === 'string' ? [] : (sub.resources ?? []);
-          const resources = rawRes.map(r => ({ id: genId(), url: '', ...r }));
-          return { id: genId(), label, xp, done: false, resources };
-        }),
-      };
-      return [newSkill, ...prev];
+      const { skills: next, stats } = mergeFacetsIntoSkills(prev, SKILL_CATALOG, selection, {
+        genId,
+        initialTargetXp: LEVELS[0].target,
+        maxSkills: MAX_SKILLS,
+        maxSubSkills: MAX_SUB_SKILLS,
+      });
+
+      // Feedback utilisateur — message synthétique
+      const parts = [];
+      if (stats.added > 0) parts.push(`${stats.added} facette${stats.added > 1 ? 's' : ''} ajoutée${stats.added > 1 ? 's' : ''}`);
+      if (stats.createdSkills > 0) parts.push(`${stats.createdSkills} compétence${stats.createdSkills > 1 ? 's' : ''} créée${stats.createdSkills > 1 ? 's' : ''}`);
+      if (stats.augmentedSkills > 0) parts.push(`${stats.augmentedSkills} enrichie${stats.augmentedSkills > 1 ? 's' : ''}`);
+      if (stats.skipped > 0) parts.push(`${stats.skipped} ignorée${stats.skipped > 1 ? 's' : ''}`);
+      if (stats.truncatedByLimit > 0) parts.push(`${stats.truncatedByLimit} tronquée${stats.truncatedByLimit > 1 ? 's' : ''} (limite)`);
+
+      const message = parts.join(' · ') || 'Aucune facette ajoutée';
+      const type = stats.added > 0 ? 'success' : 'error';
+      showToast(message, type, 4000);
+
+      return next;
     });
     setShowCatalog(false);
   }, [setSkills, showToast]);
@@ -140,31 +196,50 @@ export const useSkillsEngine = () => {
   }, [newSkillName, setSkills, showToast]);
 
   // ── Sous-compétences ──────────────────────────────────────────────────────
-  const addSubSkill = useCallback((skillId, label) => {
+  // addSubSkill — 3e param optionnel xp (défaut 20).
+  // Permet au bouton global "+ Ajouter une facette" de choisir le niveau.
+  const addSubSkill = useCallback((skillId, label, xp = 20) => {
     setSkills(prev => prev.map(skill => {
       if (skill.id !== skillId) return skill;
       if (skill.subSkills.length >= MAX_SUB_SKILLS) {
-        showToast(`Limite atteinte (${MAX_SUB_SKILLS} étapes max).`);
+        showToast(`Limite atteinte (${MAX_SUB_SKILLS} facettes max).`);
         return skill;
       }
       return {
         ...skill,
-        subSkills: [...skill.subSkills, { id: genId(), label, xp: 20, done: false, resources: [] }],
+        subSkills: [
+          ...skill.subSkills,
+          { id: genId(), label, xp, status: FACET_STATUS.UNTOUCHED, resources: [], linkedHabitIds: [] },
+        ],
       };
     }));
   }, [setSkills, showToast]);
 
-  const toggleSubSkill = useCallback((skillId, subId) => {
+  // cycleFacetStatus — avance le statut d'une facette (single-click)
+  //   non-abordé → en-cours → acquis → non-abordé
+  // L'XP gagnée ou reperdue est la différence entre les deux statuts.
+  const cycleFacetStatus = useCallback((skillId, facetId) => {
+    let xpDelta = 0;
     setSkills(prev => prev.map(skill => {
       if (skill.id !== skillId) return skill;
-      const updatedSubSkills = skill.subSkills.map(sub =>
-        sub.id !== subId ? sub : { ...sub, done: !sub.done }
+      const facet = skill.subSkills.find(s => s.id === facetId);
+      if (!facet) return skill;
+
+      const oldStatus = facet.status ?? FACET_STATUS.UNTOUCHED;
+      const newStatusVal = nextStatus(oldStatus);
+      xpDelta = xpForStatus(newStatusVal, facet.xp) - xpForStatus(oldStatus, facet.xp);
+
+      const updatedSubSkills = skill.subSkills.map(s =>
+        s.id !== facetId ? s : { ...s, status: newStatusVal }
       );
-      const newXp = updatedSubSkills.reduce((acc, sub) => sub.done ? acc + sub.xp : acc, 0);
+      const newXp = computeSkillXp(updatedSubSkills);
       const { level, targetXp } = computeLevel(newXp);
       return { ...skill, subSkills: updatedSubSkills, currentXp: newXp, level, targetXp };
     }));
-  }, [setSkills]);
+    if (xpDelta !== 0) {
+      setXpHistory(prev => pruneHistory(addXpToHistory(prev, xpDelta)));
+    }
+  }, [setSkills, setXpHistory]);
 
   // ── Ressources ────────────────────────────────────────────────────────────
   // Ajoute une ressource { type, title, url } à une sous-compétence
@@ -188,6 +263,22 @@ export const useSkillsEngine = () => {
     }));
   }, [setSkills, showToast]);
 
+  // Met à jour la liste d'habitudes liées à une facette (connexion Discipline).
+  // La sémantique est visuelle/narrative : l'habitude "soutient" la facette,
+  // il n'y a PAS de progression automatique — l'utilisateur garde la main.
+  const setFacetLinkedHabits = useCallback((skillId, subId, habitIds) => {
+    setSkills(prev => prev.map(skill => {
+      if (skill.id !== skillId) return skill;
+      return {
+        ...skill,
+        subSkills: skill.subSkills.map(sub =>
+          sub.id !== subId ? sub
+            : { ...sub, linkedHabitIds: Array.isArray(habitIds) ? [...habitIds] : [] }
+        ),
+      };
+    }));
+  }, [setSkills]);
+
   // Supprime une ressource par son id
   const removeSubSkillResource = useCallback((skillId, subId, resourceId) => {
     setSkills(prev => prev.map(skill => {
@@ -199,20 +290,6 @@ export const useSkillsEngine = () => {
             : { ...sub, resources: (sub.resources || []).filter(r => r.id !== resourceId) }
         ),
       };
-    }));
-  }, [setSkills]);
-
-  // ── Réordonnancement ──────────────────────────────────────────────────────
-  const reorderSubSkill = useCallback((skillId, subId, direction) => {
-    setSkills(prev => prev.map(skill => {
-      if (skill.id !== skillId) return skill;
-      const subs   = [...skill.subSkills];
-      const index  = subs.findIndex(s => s.id === subId);
-      if (index === -1) return skill;
-      const target = direction === 'up' ? index - 1 : index + 1;
-      if (target < 0 || target >= subs.length) return skill;
-      [subs[index], subs[target]] = [subs[target], subs[index]];
-      return { ...skill, subSkills: subs };
     }));
   }, [setSkills]);
 
@@ -280,17 +357,19 @@ export const useSkillsEngine = () => {
 
   return {
     skills,
+    xpHistory, xpStats,
+    unlockedBadges, badgeToast, dismissBadgeToast,
     newSkillName, setNewSkillName,
     showCatalog,  setShowCatalog,
     confirmModal, setConfirmModal,
     toast,
-    importFromCatalog,
+    importFacetsFromCatalog,
     handleAddSkill,
     addSubSkill,
-    toggleSubSkill,
+    cycleFacetStatus,
     addSubSkillResource,
     removeSubSkillResource,
-    reorderSubSkill,
+    setFacetLinkedHabits,
     deleteSkill,
     confirmDelete,
     exportSkills,

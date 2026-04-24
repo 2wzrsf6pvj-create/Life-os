@@ -58,7 +58,7 @@ const Discipline = () => {
 
   return (
     <div
-      className="min-h-screen bg-[#F8FAFC] dark:bg-slate-950 text-slate-800 dark:text-slate-200 font-sans p-4 md:p-8 relative selection:bg-indigo-100 dark:selection:bg-indigo-900/50 transition-colors duration-500"
+      className="min-h-screen bg-[#F8FAFC] dark:bg-slate-950 text-slate-800 dark:text-slate-200 font-sans p-4 md:p-8 relative selection:bg-indigo-100 dark:selection:bg-indigo-900/50 transition-colors duration-500 animate-in fade-in slide-in-from-bottom-2 duration-300"
       translate="no"
     >
       <div className="fixed inset-0 z-0 pointer-events-none opacity-40 dark:hidden transition-opacity duration-500 bg-[radial-gradient(#CBD5E1_1px,transparent_1px)] bg-[size:24px_24px]" />

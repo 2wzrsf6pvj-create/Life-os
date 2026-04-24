@@ -47,7 +47,7 @@ const getDarkBgClass = (bgClass) => {
   }
 };
 
-const SortableItem = ({ id, className, bgColorClass, glowClass, children }) => {
+const SortableItem = ({ id, index, className, bgColorClass, glowClass, children }) => {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id });
 
   const style = {
@@ -61,6 +61,16 @@ const SortableItem = ({ id, className, bgColorClass, glowClass, children }) => {
   const finalBgClass = getDarkBgClass(bgColorClass);
   const baseBorder = bgColorClass === 'bg-white' ? 'border-slate-200/60 dark:border-slate-800/60' : 'border-transparent dark:border-transparent';
 
+  // Animation d'apparition staggerée — uniforme pour toutes les cards.
+  // Appliquée sur le wrapper INTERNE (pas sur setNodeRef) pour ne pas
+  // entrer en conflit avec le transform de dnd-kit sur le wrapper externe.
+  // fill-mode-both = la card reste masquée jusqu'au déclenchement, puis
+  // garde son état final (plus de flash au démontage/remontage).
+  const mountAnimationStyle = {
+    animationDelay: `${index * 60}ms`,
+    animationFillMode: 'both',
+  };
+
   return (
     <div
       ref={setNodeRef}
@@ -72,9 +82,9 @@ const SortableItem = ({ id, className, bgColorClass, glowClass, children }) => {
         isDragging ? 'shadow-2xl shadow-slate-900/10 dark:shadow-black/50 ring-2 ring-indigo-500 rounded-[2rem]' : ''
       }`}
     >
-      <div 
-        // Injection de finalBgClass au lieu de bgColorClass seul
-        className={`h-full w-full rounded-[2rem] transition-all duration-300 overflow-hidden ${finalBgClass} [&>div]:bg-transparent [&>div]:border-transparent [&>div]:shadow-none shadow-sm hover:shadow-xl hover:-translate-y-1 border ${baseBorder} ${glowClass} ${isDragging ? 'pointer-events-none' : ''}`}
+      <div
+        style={mountAnimationStyle}
+        className={`h-full w-full rounded-[2rem] transition-all duration-300 overflow-hidden animate-in fade-in-0 slide-in-from-bottom-2 duration-500 ${finalBgClass} [&>div]:bg-transparent [&>div]:border-transparent [&>div]:shadow-none shadow-sm hover:shadow-xl hover:-translate-y-1 border ${baseBorder} ${glowClass} ${isDragging ? 'pointer-events-none' : ''}`}
       >
         {children}
       </div>
@@ -113,6 +123,7 @@ export const SortableGrid = ({ cardsContent }) => {
             <SortableItem
               key={id}
               id={id}
+              index={index}
               className={getCardSpan(index, activeCardIds.length)}
               bgColorClass={cardColors[id] || 'bg-white'}
               glowClass={cardGlows[id] || 'hover:shadow-slate-300/50 hover:border-slate-300 dark:hover:border-slate-700'}

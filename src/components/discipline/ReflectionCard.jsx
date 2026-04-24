@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { BookOpen, Compass, Save, Check, X } from 'lucide-react';
-import { useLocalStorage } from '../../hooks/useDisciplineEngine';
+import { useCloudSyncedValue } from '../../hooks/useCloudSyncedValue';
+import { journalSync, weeklyReviewSync } from '../../lib/disciplineCloudSync';
 import { STORAGE_KEYS } from '../../constants/storageKeys';
 
 const JOURNAL_MAX = 2000;
@@ -68,8 +69,8 @@ const ReflectionCard = () => {
   const [activeTab,     setActiveTab]     = useState('journal');
   const today = new Date().toLocaleDateString('en-CA');
 
-  const [journalEntries, setJournalEntries] = useLocalStorage(STORAGE_KEYS.JOURNAL, {});
-  const [savedReview,    setSavedReview]    = useLocalStorage(STORAGE_KEYS.REVIEW, { wins: '', blocks: '', focus: '' });
+  const [journalEntries, setJournalEntries] = useCloudSyncedValue(STORAGE_KEYS.JOURNAL, {},                                         journalSync);
+  const [savedReview,    setSavedReview]    = useCloudSyncedValue(STORAGE_KEYS.REVIEW,  { wins: '', blocks: '', focus: '' },       weeklyReviewSync);
   const [reviewDraft,    setReviewDraft]    = useState(null);
   const [journalText,    setJournalText]    = useState('');
   const [isSaved,        setIsSaved]        = useState(false);

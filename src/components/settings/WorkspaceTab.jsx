@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
-import { Layout, AlertCircle, Settings, X } from 'lucide-react';
+import { Layout, AlertCircle, Settings, X, Compass } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useAppContext } from '../../context/AppContext';
+import { useLocalStorage } from '../../hooks/useLocalStorage';
+import { ARCHETYPES, getArchetype } from '../../data/archetypes';
 
 const MODULE_CONFIG = {
   health:    { name: 'Santé & Physique',        hint: 'Corps, sport, sommeil, énergie.',          blocks: [] },
@@ -23,7 +25,7 @@ const MODULE_CONFIG = {
     blocks: [
       { id: 'weekly',  label: 'Semaine en cours', desc: 'Objectifs hebdo et statistiques', icon: '📊' },
       { id: 'inbox',   label: 'Boîte à Pensées',  desc: 'Brain dump et clôture de journée', icon: '🧠' },
-      { id: 'lab',     label: 'Reprogrammation',  desc: 'Croyance limitante en cours',      icon: '🔬' },
+      { id: 'lab',     label: 'Laboratoire',      desc: 'Croyance limitante en cours',      icon: '🔬' },
       { id: 'journal', label: 'Dernière entrée',  desc: 'Aperçu de la dernière note',       icon: '📓' },
       { id: 'timer',   label: 'Pomodoro',         desc: 'Timer focus étendu',               icon: '⏱️' },
     ],
@@ -31,35 +33,17 @@ const MODULE_CONFIG = {
 };
 
 const LOGISTICS_BLOCKS = MODULE_CONFIG.logistics.blocks;
+const MENTAL_BLOCKS    = MODULE_CONFIG.mental.blocks;
 
-const LOAD_LOGISTICS_VISIBLE = () => {
-  try {
-    const saved = localStorage.getItem('dashboard_logistics_visible');
-    if (saved) {
-      const parsed = JSON.parse(saved);
-      const missing = LOGISTICS_BLOCKS.filter(b => !(b.id in parsed));
-      if (missing.length > 0)
-        return { ...parsed, ...Object.fromEntries(missing.map(b => [b.id, true])) };
-      return parsed;
-    }
-  } catch {}
-  return Object.fromEntries(LOGISTICS_BLOCKS.map(b => [b.id, true]));
-};
+// Valeurs par défaut pour les clés localStorage partagées entre WorkspaceTab
+// et les pages consommatrices (Mental.jsx, LogisticsDashboard.jsx).
+// Passer par useLocalStorage garantit la synchronisation cross-composants via
+// le registre de subscribers (voir src/hooks/useLocalStorage.js).
+const DEFAULT_MENTAL_VISIBLE    = Object.fromEntries(MENTAL_BLOCKS.map(b => [b.id, true]));
+const DEFAULT_LOGISTICS_VISIBLE = Object.fromEntries(LOGISTICS_BLOCKS.map(b => [b.id, true]));
 
-const LOAD_DASHBOARD_VISIBLE = () => {
-  try {
-    const saved = localStorage.getItem('dashboard_visible');
-    if (saved) {
-      const parsed = JSON.parse(saved);
-      const allBlocks = MODULE_CONFIG.mental.blocks;
-      const missing = allBlocks.filter(b => !(b.id in parsed));
-      if (missing.length > 0)
-        return { ...parsed, ...Object.fromEntries(missing.map(b => [b.id, true])) };
-      return parsed;
-    }
-  } catch {}
-  return Object.fromEntries(MODULE_CONFIG.mental.blocks.map(b => [b.id, true]));
-};
+// Fusionne le state lu avec les nouveaux blocs (si ajoutés ensuite au catalogue)
+const mergeDefaults = (value, defaults) => ({ ...defaults, ...(value || {}) });
 
 // ── Toggle switch ─────────────────────────────────────────────────────────────
 const Toggle = ({ isActive, onToggle, label }) => (
@@ -136,9 +120,14 @@ const BlocksModal = ({ module, cfg, dashboardVisible, onToggleBlock, onClose }) 
 
 // ── Composant principal ───────────────────────────────────────────────────────
 const WorkspaceTab = () => {
-  const { modules, setModules } = useAppContext();
-  const [dashboardVisible,   setDashboardVisible]   = useState(LOAD_DASHBOARD_VISIBLE);
-  const [logisticsVisible,  setLogisticsVisible]  = useState(LOAD_LOGISTICS_VISIBLE);
+  const { modules, setModules, userProfile, applyArchetype } = useAppContext();
+  const currentArchetype = getArchetype(userProfile?.archetype);
+  // useLocalStorage → synchro automatique avec Mental.jsx et LogisticsDashboard
+  // via le registre de subscribers, évite la désynchronisation inter-composants.
+  const [dashboardVisibleRaw,  setDashboardVisible] = useLocalStorage('dashboard_visible',           DEFAULT_MENTAL_VISIBLE);
+  const [logisticsVisibleRaw, setLogisticsVisible] = useLocalStorage('dashboard_logistics_visible', DEFAULT_LOGISTICS_VISIBLE);
+  const dashboardVisible  = mergeDefaults(dashboardVisibleRaw,  DEFAULT_MENTAL_VISIBLE);
+  const logisticsVisible  = mergeDefaults(logisticsVisibleRaw, DEFAULT_LOGISTICS_VISIBLE);
   const [openModal, setOpenModal] = useState(null); // id du module dont la modale est ouverte
 
   const handleModuleToggle = (id) => {
@@ -147,17 +136,9 @@ const WorkspaceTab = () => {
 
   const handleBlockToggle = (moduleId, id) => {
     if (moduleId === 'mental') {
-      setDashboardVisible(prev => {
-        const next = { ...prev, [id]: prev[id] === false };
-        localStorage.setItem('dashboard_visible', JSON.stringify(next));
-        return next;
-      });
+      setDashboardVisible(prev => ({ ...prev, [id]: prev?.[id] === false }));
     } else if (moduleId === 'logistics') {
-      setLogisticsVisible(prev => {
-        const next = { ...prev, [id]: prev[id] === false };
-        localStorage.setItem('dashboard_logistics_visible', JSON.stringify(next));
-        return next;
-      });
+      setLogisticsVisible(prev => ({ ...prev, [id]: prev?.[id] === false }));
     }
   };
 
@@ -183,6 +164,39 @@ const WorkspaceTab = () => {
       <p className="text-slate-500 dark:text-slate-400 text-sm mb-6 transition-colors">
         Activez les piliers selon vos besoins. La roue ⚙️ permet de configurer les blocs d'un module.
       </p>
+
+      {/* Archétype — change tous les modules + features avancées d'un coup */}
+      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-5 mb-6 transition-colors">
+        <div className="flex items-start gap-3 mb-4">
+          <div className="p-2 bg-indigo-50 dark:bg-indigo-900/20 text-indigo-500 dark:text-indigo-400 rounded-xl shrink-0">
+            <Compass size={16} />
+          </div>
+          <div className="flex-1 min-w-0">
+            <h3 className="font-bold text-slate-800 dark:text-slate-200">Profil</h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5">
+              Change ton profil pour reconfigurer modules et features d'un coup. Les toggles individuels restent modifiables ensuite.
+            </p>
+          </div>
+        </div>
+        <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
+          {ARCHETYPES.map((arch) => {
+            const isActive = currentArchetype?.id === arch.id;
+            return (
+              <button key={arch.id} type="button" onClick={() => applyArchetype(arch.id)}
+                className={`flex items-center gap-2 p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                  isActive
+                    ? 'bg-indigo-50 dark:bg-indigo-900/20 border-indigo-300 dark:border-indigo-700 shadow-sm'
+                    : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700 hover:border-indigo-200 dark:hover:border-indigo-800'
+                }`}>
+                <span className="text-xl shrink-0">{arch.emoji}</span>
+                <span className={`text-xs font-bold truncate ${isActive ? 'text-indigo-700 dark:text-indigo-300' : 'text-slate-600 dark:text-slate-300'}`}>
+                  {arch.label}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
 
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm divide-y divide-slate-100 dark:divide-slate-800/60 transition-colors">
         {modKeys.map(id => {

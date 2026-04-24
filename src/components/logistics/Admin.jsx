@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Check, Trash2, Phone, FileText, Mail, X } from 'lucide-react';
-import { getAdminDueStatus as getDueStatus } from '../../utils/dueStatus';
+import { getAdminDueStatus as getDueStatus } from '../../lib/dueStatus';
 
 // Fix #9 : config type fusionnée (icône + couleur) au lieu de deux switches
 const TYPE_CONFIG = {

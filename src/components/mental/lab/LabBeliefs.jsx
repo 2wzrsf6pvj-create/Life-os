@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import {
   ShieldAlert, Plus, Sparkles, ArrowRight, Trash2, Check, X,
-  ChevronRight, Edit3, History, ChevronDown, Search,
+  ChevronRight, Edit3, History, ChevronDown, Search, BookOpen,
 } from 'lucide-react';
 
 const CONFIDENCE_LEVELS = [
@@ -13,7 +13,7 @@ const CONFIDENCE_LEVELS = [
 
 const getConfidence = (key) => CONFIDENCE_LEVELS.find(c => c.key === (key ?? 0)) || CONFIDENCE_LEVELS[0];
 
-const LabBeliefs = ({ beliefs = [], setBeliefs, autoOpenAdd = false }) => {
+const LabBeliefs = ({ beliefs = [], setBeliefs, autoOpenAdd = false, prefillSource = null, onOpenSource }) => {
   const [newBelief,       setNewBelief]       = useState({ limiting: '', empowering: '' });
   const [isAddingBelief,  setIsAddingBelief]  = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
@@ -56,6 +56,12 @@ const LabBeliefs = ({ beliefs = [], setBeliefs, autoOpenAdd = false }) => {
       id: Date.now(), ...newBelief,
       confidence: 1,
       createdAt: now, updatedAt: now, history: [],
+      // Traçabilité : si la croyance est créée via le pont depuis une réflexion,
+      // on garde l'ID + les métadonnées lisibles pour l'affichage même si la
+      // réflexion est supprimée plus tard (fallback sur le snapshot).
+      sourceSessionId:    prefillSource?.id ?? null,
+      sourceFrameworkTitle: prefillSource?.frameworkTitle ?? null,
+      sourceDate:         prefillSource?.date ?? null,
     }, ...prev]);
     setNewBelief({ limiting: '', empowering: '' });
     setIsAddingBelief(false);
@@ -187,7 +193,15 @@ const LabBeliefs = ({ beliefs = [], setBeliefs, autoOpenAdd = false }) => {
       {isAddingBelief && (
         <form onSubmit={addBelief} className="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-xl shadow-purple-500/5 mb-8 animate-in zoom-in-95 duration-300 transition-colors">
           <div className="flex justify-between items-center mb-4">
-            <h4 className="font-bold text-slate-900 dark:text-white">Nouvelle Restructuration</h4>
+            <div>
+              <h4 className="font-bold text-slate-900 dark:text-white">Nouvelle Restructuration</h4>
+              {prefillSource && (
+                <p className="mt-1 text-[10px] font-bold text-indigo-500 dark:text-indigo-400 flex items-center gap-1">
+                  <BookOpen size={10} strokeWidth={2.5} />
+                  Dérivée de <span className="italic">{prefillSource.frameworkTitle}</span>{prefillSource.date ? <> · {prefillSource.date}</> : null}
+                </p>
+              )}
+            </div>
             <button type="button" onClick={() => setIsAddingBelief(false)}
               className="cursor-pointer p-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-full text-slate-400 transition-colors"><X size={18} /></button>
           </div>
@@ -285,6 +299,22 @@ const LabBeliefs = ({ beliefs = [], setBeliefs, autoOpenAdd = false }) => {
                         </div>
                         <div className="pl-2 md:pl-6 flex-1 min-w-0">
                           <p className="text-sm font-bold text-slate-800 dark:text-slate-200 transition-colors">{belief.empowering}</p>
+                          {belief.sourceFrameworkTitle && (
+                            belief.sourceSessionId && onOpenSource ? (
+                              <button type="button"
+                                onClick={() => onOpenSource(belief.sourceSessionId)}
+                                title="Voir la réflexion source"
+                                className="cursor-pointer mt-1 text-[10px] font-bold text-indigo-500 dark:text-indigo-400 hover:text-indigo-700 dark:hover:text-indigo-300 hover:underline flex items-center gap-1 transition-colors">
+                                <BookOpen size={9} strokeWidth={2.5} />
+                                Dérivée de <span className="italic">{belief.sourceFrameworkTitle}</span>{belief.sourceDate ? <> · {belief.sourceDate}</> : null}
+                              </button>
+                            ) : (
+                              <p className="mt-1 text-[10px] font-bold text-indigo-500 dark:text-indigo-400 flex items-center gap-1">
+                                <BookOpen size={9} strokeWidth={2.5} />
+                                Dérivée de <span className="italic">{belief.sourceFrameworkTitle}</span>{belief.sourceDate ? <> · {belief.sourceDate}</> : null}
+                              </p>
+                            )
+                          )}
                           {/* FIX — cycle 0→1→2→3→0 (inclut le retour à Non défini) + active:scale-90 */}
                           <button type="button" onClick={() => cycleConfidence(belief.id)}
                             title={`Conviction : ${conf.label}. Cliquer pour changer (cycle complet).`}

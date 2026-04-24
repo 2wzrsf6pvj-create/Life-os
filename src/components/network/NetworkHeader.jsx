@@ -1,7 +1,7 @@
 import React, { useRef } from 'react';
 import { ICONS } from '../../utils/icons';
 import { Link } from 'react-router-dom';
-import { THEMES } from '../../utils/networkUtils';
+import { THEMES } from '../../lib/networkUtils';
 
 const { Users, ArrowLeft, DownloadCloud, UploadCloud } = ICONS;
 

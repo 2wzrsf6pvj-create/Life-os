@@ -1,14 +1,138 @@
 @import "tailwindcss";
+@plugin "tailwindcss-animate";
 
 /* --- LA LIGNE MAGIQUE POUR LE MODE SOMBRE MANUEL (Tailwind v4) --- */
 @custom-variant dark (&:is(.dark *));
 
+/* ─── PALETTE DE COULEUR GLOBALE ──────────────────────────────────────────────
+ * Toutes les classes `*-purple-*` du code existant sont redirigées vers les
+ * variables --brand-*. Changer `data-theme` sur <html> swap la palette
+ * globalement, sans refactor des 400+ classes existantes.
+ *
+ * Chaque palette = 11 tons (50 → 950) calqués sur les échelles Tailwind.
+ * Le dark mode utilise les mêmes tons (pas de palette inversée — juste un
+ * choix de shade différent par classe utilitaire, inchangé).
+ * ─────────────────────────────────────────────────────────────────────────── */
+@theme inline {
+  --color-purple-50:  var(--brand-50);
+  --color-purple-100: var(--brand-100);
+  --color-purple-200: var(--brand-200);
+  --color-purple-300: var(--brand-300);
+  --color-purple-400: var(--brand-400);
+  --color-purple-500: var(--brand-500);
+  --color-purple-600: var(--brand-600);
+  --color-purple-700: var(--brand-700);
+  --color-purple-800: var(--brand-800);
+  --color-purple-900: var(--brand-900);
+  --color-purple-950: var(--brand-950);
+}
+
+/* Palette par défaut : Purple */
+:root,
+[data-theme="purple"] {
+  --brand-50:  #faf5ff;
+  --brand-100: #f3e8ff;
+  --brand-200: #e9d5ff;
+  --brand-300: #d8b4fe;
+  --brand-400: #c084fc;
+  --brand-500: #a855f7;
+  --brand-600: #9333ea;
+  --brand-700: #7e22ce;
+  --brand-800: #6b21a8;
+  --brand-900: #581c87;
+  --brand-950: #3b0764;
+}
+
+[data-theme="indigo"] {
+  --brand-50:  #eef2ff;
+  --brand-100: #e0e7ff;
+  --brand-200: #c7d2fe;
+  --brand-300: #a5b4fc;
+  --brand-400: #818cf8;
+  --brand-500: #6366f1;
+  --brand-600: #4f46e5;
+  --brand-700: #4338ca;
+  --brand-800: #3730a3;
+  --brand-900: #312e81;
+  --brand-950: #1e1b4b;
+}
+
+[data-theme="emerald"] {
+  --brand-50:  #ecfdf5;
+  --brand-100: #d1fae5;
+  --brand-200: #a7f3d0;
+  --brand-300: #6ee7b7;
+  --brand-400: #34d399;
+  --brand-500: #10b981;
+  --brand-600: #059669;
+  --brand-700: #047857;
+  --brand-800: #065f46;
+  --brand-900: #064e3b;
+  --brand-950: #022c22;
+}
+
+[data-theme="rose"] {
+  --brand-50:  #fff1f2;
+  --brand-100: #ffe4e6;
+  --brand-200: #fecdd3;
+  --brand-300: #fda4af;
+  --brand-400: #fb7185;
+  --brand-500: #f43f5e;
+  --brand-600: #e11d48;
+  --brand-700: #be123c;
+  --brand-800: #9f1239;
+  --brand-900: #881337;
+  --brand-950: #4c0519;
+}
+
+[data-theme="amber"] {
+  --brand-50:  #fffbeb;
+  --brand-100: #fef3c7;
+  --brand-200: #fde68a;
+  --brand-300: #fcd34d;
+  --brand-400: #fbbf24;
+  --brand-500: #f59e0b;
+  --brand-600: #d97706;
+  --brand-700: #b45309;
+  --brand-800: #92400e;
+  --brand-900: #78350f;
+  --brand-950: #451a03;
+}
+
+[data-theme="sky"] {
+  --brand-50:  #f0f9ff;
+  --brand-100: #e0f2fe;
+  --brand-200: #bae6fd;
+  --brand-300: #7dd3fc;
+  --brand-400: #38bdf8;
+  --brand-500: #0ea5e9;
+  --brand-600: #0284c7;
+  --brand-700: #0369a1;
+  --brand-800: #075985;
+  --brand-900: #0c4a6e;
+  --brand-950: #082f49;
+}
+
+[data-theme="teal"] {
+  --brand-50:  #f0fdfa;
+  --brand-100: #ccfbf1;
+  --brand-200: #99f6e4;
+  --brand-300: #5eead4;
+  --brand-400: #2dd4bf;
+  --brand-500: #14b8a6;
+  --brand-600: #0d9488;
+  --brand-700: #0f766e;
+  --brand-800: #115e59;
+  --brand-900: #134e4a;
+  --brand-950: #042f2e;
+}
 
 /* --- 1. VARIABLES CAMÉLÉON (Mode Clair par défaut) --- */
 :root {
   --sb-thumb: #cbd5e1; /* text-slate-300 */
   --sb-hover: #94a3b8; /* text-slate-400 */
   --sb-track: #F8FAFC; /* Couleur de fond de l'OS (Clair) */
+  --caret:    #4f46e5; /* indigo-600 — curseur de texte visible et on-brand */
 }
 
 /* --- VARIABLES CAMÉLÉON (Mode Sombre) --- */
@@ -17,6 +141,7 @@
   --sb-thumb: #334155; /* text-slate-700 (Plus sombre pour la nuit) */
   --sb-hover: #475569; /* text-slate-600 */
   --sb-track: #020617; /* bg-slate-950 (Couleur de fond de l'OS en mode nuit) */
+  --caret:    #a5b4fc; /* indigo-300 — plus clair pour la nuit */
 }
 
 /* --- 2. RÉINITIALISATION GLOBALE & AFFICHAGE FORCÉ --- */
@@ -66,7 +191,39 @@ body {
   scrollbar-color: var(--sb-thumb) transparent;
 }
 
-/* --- 5. CLASSE INVISIBLE (Strictement pour les barres latérales / menus) --- */
+/* --- 5. CURSEUR DE TEXTE (caret) GLOBAL --- */
+/* S'applique à tous les champs éditables pour une couleur de caret cohérente
+   et on-brand (indigo), remplaçant le noir navigateur par défaut. */
+input,
+textarea,
+[contenteditable="true"] {
+  caret-color: var(--caret);
+}
+
+/* --- 6. CURSEUR MAIN SUR LES ÉLÉMENTS CLIQUABLES --- */
+/* Les navigateurs par défaut mettent cursor: default sur <button>, ce qui est
+   contre-intuitif. On aligne sur la convention UX : main sur tout ce qui est
+   cliquable (bouton, lien, role=button, summary, label associé à un input).
+   Les classes Tailwind inline (cursor-grab, cursor-not-allowed, etc.) prennent
+   naturellement le dessus car plus spécifiques. */
+button:not(:disabled),
+[role="button"]:not([aria-disabled="true"]),
+a[href],
+summary,
+label[for],
+input[type="checkbox"],
+input[type="radio"],
+input[type="submit"],
+input[type="button"] {
+  cursor: pointer;
+}
+
+button:disabled,
+[role="button"][aria-disabled="true"] {
+  cursor: not-allowed;
+}
+
+/* --- 7. CLASSE INVISIBLE (Strictement pour les barres latérales / menus) --- */
 .scrollbar-hide {
   -ms-overflow-style: none;
   scrollbar-width: none;

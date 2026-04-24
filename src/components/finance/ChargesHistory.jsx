@@ -3,9 +3,11 @@ import {
   ChevronLeft, TrendingUp, TrendingDown, Minus,
   Calendar, Download, BarChart2, Dot,
 } from 'lucide-react';
-import { formatPrice } from '../../utils/helpers';
-import { toNum }       from '../../utils/helpers';
+import { formatPrice } from '../../lib/helpers';
+import { toNum }       from '../../lib/helpers';
 import { useLocalStorage } from '../../hooks/useLocalStorage';
+import { useCloudSyncedValue } from '../../hooks/useCloudSyncedValue';
+import { subsHistorySync, chargesHistorySync, subsSync } from '../../lib/financeCloudSync';
 import { STORAGE_KEYS } from '../../constants/storageKeys';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -157,14 +159,14 @@ const BarChart = ({ data }) => {
 
 // ─────────────────────────────────────────────────────────────────────────────
 const ChargesHistory = ({ setActiveView }) => {
-  const [subsHistory]    = useLocalStorage(STORAGE_KEYS.SUBS_HISTORY,    {});
-  const [chargesHistory] = useLocalStorage(STORAGE_KEYS.CHARGES_HISTORY, {});
+  const [subsHistory]    = useCloudSyncedValue(STORAGE_KEYS.SUBS_HISTORY,    {}, subsHistorySync);
+  const [chargesHistory] = useCloudSyncedValue(STORAGE_KEYS.CHARGES_HISTORY, {}, chargesHistorySync);
 
   // BUG CORRIGÉ 1 : la clé était STORAGE_KEYS.SUBS (périmée) au lieu de
   // STORAGE_KEYS.SUBS (clé réelle définie dans useFinanceEngine).
   // Conséquence : subs = [] en permanence → curSubs = 0 → la ligne "En cours"
   // n'affichait jamais les coûts fixes du mois courant.
-  const [subs] = useLocalStorage(STORAGE_KEYS.SUBS, []);
+  const [subs] = useCloudSyncedValue(STORAGE_KEYS.SUBS, [], subsSync);
 
   const [period, setPeriod] = useState('12');
 

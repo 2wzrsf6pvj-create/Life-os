@@ -237,7 +237,7 @@ const Landing = () => {
     },
     {
       id: 5, color: C.mental, icon: Brain, title: 'Mental OS',
-      desc: 'Deep Work, Dojo, Journal, La Matrice. Gérez votre bande passante mentale.',
+      desc: 'Deep Work, Dojo, Journal, L\'Atelier. Gérez votre bande passante mentale.',
       preview: (
         <div>
           <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:14 }}>

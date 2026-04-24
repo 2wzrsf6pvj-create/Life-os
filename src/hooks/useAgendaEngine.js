@@ -1,24 +1,5 @@
 import { useState, useCallback, useEffect } from 'react';
-
-// --- HOOK PERSISTANCE ---
-export const useLocalStorage = (key, initialValue) => {
-  const [storedValue, setStoredValue] = useState(() => {
-    try {
-      const item = window.localStorage.getItem(key);
-      return item ? JSON.parse(item) : initialValue;
-    } catch (error) { return initialValue; }
-  });
-  const setValue = useCallback((value) => {
-    try {
-      setStoredValue(prev => {
-        const val = value instanceof Function ? value(prev) : value;
-        window.localStorage.setItem(key, JSON.stringify(val));
-        return val;
-      });
-    } catch (error) { console.error(error); }
-  }, [key]);
-  return [storedValue, setValue];
-};
+import { useLocalStorage } from './useLocalStorage';
 
 // --- MOTEUR DE L'AGENDA ---
 export const useAgendaEngine = () => {

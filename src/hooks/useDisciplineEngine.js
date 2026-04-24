@@ -1,29 +1,20 @@
 import { useState, useEffect, useCallback } from 'react';
 import { STORAGE_KEYS } from '../constants/storageKeys';
+import { useCloudSyncedValue } from './useCloudSyncedValue';
+import { goalsSync, habitsSync, habitHistorySync } from '../lib/disciplineCloudSync';
 
-// ─── HOOK PERSISTANCE ─────────────────────────────────────────────────────────
-export const useLocalStorage = (key, initialValue) => {
-  const [storedValue, setStoredValue] = useState(() => {
-    try { const item = window.localStorage.getItem(key); return item ? JSON.parse(item) : initialValue; }
-    catch (error) { return initialValue; }
-  });
-
-  const setValue = useCallback((value) => {
-    try {
-      setStoredValue(prev => {
-        const valueToStore = value instanceof Function ? value(prev) : value;
-        window.localStorage.setItem(key, JSON.stringify(valueToStore));
-        // FIX — dispatch après chaque écriture : le Dashboard écoute cet événement
-        // pour mettre à jour activeGoals et systemScore dans le Header.
-        // Le storage event natif ne se déclenche que sur les AUTRES tabs,
-        // pas sur le même — ce dispatch comble ce manque.
-        window.dispatchEvent(new CustomEvent('life_os_data_update', { detail: { key } }));
-        return valueToStore;
-      });
-    } catch (error) { console.error(error); }
-  }, [key]);
-
-  return [storedValue, setValue];
+// Wrapper qui ajoute la sync Supabase + dispatch un custom event après
+// chaque écriture. Le Dashboard/Header écoutent `life_os_data_update`
+// pour rafraîchir activeGoals / systemScore (les subscribers internes de
+// useLocalStorage couvrent la sync inter-instances, mais le Dashboard lit
+// via localStorage direct pour éviter de remonter tous les hooks).
+const useDisciplineStorage = (key, initialValue, syncConfig) => {
+  const [value, setBase] = useCloudSyncedValue(key, initialValue, syncConfig);
+  const setValue = useCallback((next) => {
+    setBase(next);
+    window.dispatchEvent(new CustomEvent('life_os_data_update', { detail: { key } }));
+  }, [key, setBase]);
+  return [value, setValue];
 };
 
 // ─── MIGRATION v6 → v7 ───────────────────────────────────────────────────────
@@ -72,7 +63,10 @@ export const useDisciplineEngine = () => {
 
   const STREAK_WARNING_THRESHOLD = 3;
 
-  const [goals, setGoals] = useLocalStorage(STORAGE_KEYS.GOALS, [
+  // Defaults d'exemples — utilisés uniquement au premier usage (user sans donnée
+  // locale NI cloud). Un user qui a déjà des données locales les garde ; un user
+  // qui vient du cloud hydrate depuis le cloud.
+  const DEFAULT_GOALS = [
     {
       id: 1, type: 'metric', label: "Chiffre d'Affaires 2026",
       anchor: '', iconKey: 'trending-up',
@@ -85,15 +79,17 @@ export const useDisciplineEngine = () => {
       archived: false, archiveReason: null,
       metric: { startValue: 0, current: 0, targetValue: 75, unit: 'kg', deadline: '2026-06-01' },
     },
-  ]);
-
-  const [habitHistory, setHabitHistory] = useLocalStorage(STORAGE_KEYS.HABIT_HISTORY, {});
-  const [habits, setHabits] = useLocalStorage(STORAGE_KEYS.HABITS, [
+  ];
+  const DEFAULT_HABITS = [
     { id: 1, label: 'Levé 6h00',             time: 'Matin', done: false, streak: 0, lastCompletedDate: null },
     { id: 2, label: 'Journal de bord',        time: 'Soir',  done: false, streak: 0, lastCompletedDate: null },
     { id: 3, label: 'Zéro Snooze au réveil',  time: 'Anti',  done: false, streak: 0, lastCompletedDate: null },
     { id: 4, label: "Pas d'écrans après 22h", time: 'Anti',  done: false, streak: 0, lastCompletedDate: null },
-  ]);
+  ];
+
+  const [goals, setGoals]               = useDisciplineStorage(STORAGE_KEYS.GOALS,         DEFAULT_GOALS,  goalsSync);
+  const [habitHistory, setHabitHistory] = useDisciplineStorage(STORAGE_KEYS.HABIT_HISTORY, {},             habitHistorySync);
+  const [habits, setHabits]             = useDisciplineStorage(STORAGE_KEYS.HABITS,        DEFAULT_HABITS, habitsSync);
 
   // 1. HORLOGE DE MINUIT ET BRIS DE SÉRIE
   useEffect(() => {

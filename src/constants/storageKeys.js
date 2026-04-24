@@ -38,10 +38,15 @@ export const STORAGE_KEYS = {
   TARGETS:        'life_os_patrimoine_targets_v1',
 
   // ── UI persistée ─────────────────────────────────────────────────────────
-  CHARGES_COLLAPSED: 'life_os_charges_collapsed',
-  ONBOARDING:        'life_os_onboarding_v1',
+  CHARGES_COLLAPSED:      'life_os_charges_collapsed',
+  ONBOARDING:             'life_os_onboarding_v1',
+  PATRIMOINE_VIEW_MODE:   'life_os_patrimoine_viewmode',
+  // Masque les soldes/montants dans l'UI Finance (mode incognito)
+  FINANCE_HIDE_BALANCES:  'life_os_finance_hide_balances',
 
   // ── Sync interne ──────────────────────────────────────────────────────────
   // Timestamp du dernier sync CoinGecko/Yahoo — contrôle le cooldown au montage
-  LAST_SYNC:         'life_os_patrimoine_last_sync_ts',
+  LAST_SYNC:              'life_os_patrimoine_last_sync_ts',
+  // Flag "abonnements récurrents déjà générés pour ce mois" (préfixe + YYYY-MM)
+  RECURRING_GENERATED:    'life_os_recurring_generated_',
 };

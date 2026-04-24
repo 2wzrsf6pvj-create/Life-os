@@ -6,12 +6,17 @@ import {
   Target, Receipt, Zap, Bell, FileText, LayoutGrid, Squircle,
   ArrowRight, Shield, History, BarChart2, BookOpen,
 } from 'lucide-react';
-import { formatPrice, toNum } from '../../utils/helpers';
+import { formatPrice, toNum } from '../../lib/helpers';
 import { useLocalStorage } from '../../hooks/useLocalStorage';
+import { useCloudSyncedValue } from '../../hooks/useCloudSyncedValue';
+import { assetTransactionsSync, revenusSync } from '../../lib/financeCloudSync';
 import { toast }           from '../../hooks/useToast';
-import { getRelativeTime } from '../../utils/formatters';
-import { downloadCSV }     from '../../utils/finance';
+import { getRelativeTime } from '../../lib/formatters';
+import { downloadCSV }     from '../../lib/finance';
 import { STORAGE_KEYS }    from '../../constants/storageKeys';
+import { useAppContext }   from '../../context/AppContext';
+import { fetchWithRetry }  from '../../lib/fetchWithRetry';
+import { fetchCryptoPrices } from '../../lib/coinGeckoClient';
 import { AreaChart, Area, Tooltip, ResponsiveContainer, XAxis, YAxis } from 'recharts';
 import { KNOWN_ASSETS }    from '../../data/cryptoList';
 // #3 + #16 + #28 — primitives UI
@@ -66,8 +71,7 @@ const SYNC_COOLDOWN_SEC  = SYNC_COOLDOWN_MS / 1000;
 // Si les prix ont été mis à jour il y a moins de STALE_THRESHOLD_MS,
 // le sync au montage est ignoré → zéro appel API si on navigue entre pages.
 const STALE_THRESHOLD_MS = 5 * 60 * 1_000; // 5 minutes
-const CG_KEY     = import.meta.env.VITE_COINGECKO_KEY ?? '';
-const CG_HEADERS = CG_KEY ? { 'x-cg-demo-api-key': CG_KEY } : {};
+const CG_KEY = import.meta.env.VITE_COINGECKO_KEY ?? '';
 
 // Alertes de concentration
 const CONCENTRATION_WARN   = 60;
@@ -85,17 +89,8 @@ const sortAssets = (list, by) => [...list].sort((a, b) => {
   return assetValue(b) - assetValue(a);
 });
 
-// Fetch avec retry (erreurs réseau, pas 429)
-const fetchWithRetry = async (url, options, retries = 1) => {
-  try { return await fetch(url, options); }
-  catch (e) {
-    if (retries > 0 && e.name !== 'AbortError') {
-      await new Promise(r => setTimeout(r, 3000));
-      return fetchWithRetry(url, options, retries - 1);
-    }
-    throw e;
-  }
-};
+// fetchWithRetry centralisé — voir src/lib/fetchWithRetry.js
+// (backoff exponentiel + timeout 15s par tentative)
 
 // ─────────────────────────────────────────────────────────────────────────────
 // SOUS-COMPOSANTS
@@ -363,6 +358,13 @@ const TransactionHistory = ({ transactions, onDelete }) => {
 // COMPOSANT PRINCIPAL
 // ─────────────────────────────────────────────────────────────────────────────
 const Patrimoine = ({ assets, setAssets, setActiveView }) => {
+  const {
+    advancedFeatures,
+    financeTargets, setFinanceTargets,
+  } = useAppContext();
+  // Alias pour minimiser l'impact sur le code existant qui lit `targets`/`setTargets`.
+  const targets    = financeTargets;
+  const setTargets = setFinanceTargets;
 
   // ── State UI ─────────────────────────────────────────────────────────────
   const [mounted, setMounted]                   = useState(false);
@@ -390,21 +392,15 @@ const Patrimoine = ({ assets, setAssets, setActiveView }) => {
   const [newAsset, setNewAsset] = useState({ apiId: 'bitcoin', qty: '', avgPrice: '', customPrice: '', platform: '', ticker: '' });
 
   // #16 — Vue alternative : 'list' (cartes classiques) | 'treemap' (répartition visuelle)
-  const [assetsViewMode, setAssetsViewMode] = useState(() => {
-    try { return localStorage.getItem('life_os_patrimoine_viewmode') || 'list'; }
-    catch { return 'list'; }
-  });
-  useEffect(() => {
-    try { localStorage.setItem('life_os_patrimoine_viewmode', assetsViewMode); } catch {}
-  }, [assetsViewMode]);
+  const [assetsViewMode, setAssetsViewMode] = useLocalStorage(STORAGE_KEYS.PATRIMOINE_VIEW_MODE, 'list');
 
-  // ── Données persistées ───────────────────────────────────────────────────
-  // Fonctionnalité 1 — transactions
-  const [transactions, setTransactions] = useLocalStorage(STORAGE_KEYS.TRANSACTIONS_PATRIMOINE, []);
-  // Fonctionnalité 5 — allocation cible
-  const [targets, setTargets]  = useLocalStorage(STORAGE_KEYS.TARGETS, DEFAULT_TARGETS);
-  // Fonctionnalité 3 — injection revenus passifs
-  const [, setRevenus]         = useLocalStorage(STORAGE_KEYS.REVENUS, []);
+  // ── Données persistées (cloud-synced) ────────────────────────────────────
+  // Transactions d'actifs → table dédiée.
+  const [transactions, setTransactions] = useCloudSyncedValue(STORAGE_KEYS.TRANSACTIONS_PATRIMOINE, [], assetTransactionsSync);
+  // Allocation cible (singleton) → user_profiles.finance_targets via AppContext.
+  // Note : on lit/écrit via le context ci-dessous pour éviter une 2e source.
+  // Revenus (bridge passif : patrimoine peut injecter des revenus locatifs p.ex.)
+  const [, setRevenus]         = useCloudSyncedValue(STORAGE_KEYS.REVENUS, [], revenusSync);
 
   // ── Refs ─────────────────────────────────────────────────────────────────
   const abortRef         = useRef(null);
@@ -562,7 +558,7 @@ const Patrimoine = ({ assets, setAssets, setActiveView }) => {
     const tickers = stockAssets.map(a => a.ticker.trim()).join(',');
     try {
       const url = `${CORS_PROXY}${encodeURIComponent(`${YF_BASE}${tickers}`)}`;
-      const res = await fetch(url, { signal });
+      const res = await fetchWithRetry(url, { signal });
       if (!res.ok) return {};
       const json   = await res.json();
       const quotes = json?.quoteResponse?.result ?? [];
@@ -585,35 +581,37 @@ const Patrimoine = ({ assets, setAssets, setActiveView }) => {
     setSyncError(false);
 
     try {
-      // Crypto — CoinGecko
-      const cryptoIds = list.filter(a => a.apiId && !a.apiId.startsWith('manual')).map(a => a.apiId).join(',');
-      let cryptoData = {};
-      if (cryptoIds) {
-        const res = await fetchWithRetry(
-          `https://api.coingecko.com/api/v3/simple/price?ids=${cryptoIds}&vs_currencies=eur`,
-          { signal: abortRef.current.signal, headers: CG_HEADERS },
-        );
-        if (res.status === 429) {
-          const retryAfter = parseInt(res.headers.get('Retry-After') ?? '60', 10);
-          toast.warning(`Rate limit CoinGecko — réessai dans ${retryAfter} s`);
-          setCooldownDuration(retryAfter); // durée réelle pour le countdown arc
-          setSyncCooldown(true);
-          clearTimeout(cooldownTimerRef.current);
-          cooldownTimerRef.current = setTimeout(() => setSyncCooldown(false), retryAfter * 1_000);
-          return;
-        }
-        // Feedback explicite si la clé API est rejetée — avant, on passait
-        // silencieusement en 401/403 avec cryptoData = {} et aucun message.
-        if (res.status === 401 || res.status === 403) {
-          toast.error(CG_KEY
-            ? 'Clé CoinGecko invalide — vérifie VITE_COINGECKO_KEY'
-            : 'CoinGecko a rejeté la requête (authentification)');
-          setSyncError(true);
-          return;
-        }
-        if (res.ok) cryptoData = await res.json();
-        else console.warn('[CoinGecko] Réponse inattendue', res.status);
+      // Crypto — CoinGecko via client dédié (src/lib/coinGeckoClient.js)
+      // Les prix sont aplatis en { apiId: price } — pas de { eur } intermédiaire.
+      const cryptoIds = list.filter(a => a.apiId && !a.apiId.startsWith('manual')).map(a => a.apiId);
+      const cgResult = await fetchCryptoPrices(cryptoIds, {
+        signal: abortRef.current.signal,
+        apiKey: CG_KEY,
+      });
+
+      if (cgResult.type === 'rate-limit') {
+        toast.warning(`Rate limit CoinGecko — réessai dans ${cgResult.retryAfter} s`);
+        setCooldownDuration(cgResult.retryAfter);
+        setSyncCooldown(true);
+        clearTimeout(cooldownTimerRef.current);
+        cooldownTimerRef.current = setTimeout(() => setSyncCooldown(false), cgResult.retryAfter * 1_000);
+        return;
       }
+      if (cgResult.type === 'auth-error') {
+        toast.error(CG_KEY
+          ? 'Clé CoinGecko invalide — vérifie VITE_COINGECKO_KEY'
+          : 'CoinGecko a rejeté la requête (authentification)');
+        setSyncError(true);
+        return;
+      }
+      if (cgResult.type === 'aborted') return;
+      if (cgResult.type === 'unexpected') {
+        console.warn('[CoinGecko] Réponse inattendue', cgResult.status);
+      }
+      if (cgResult.type === 'network-error') {
+        throw cgResult.error; // géré par le catch plus bas
+      }
+      const cryptoPrices = cgResult.type === 'ok' ? cgResult.prices : {};
 
       // Fonctionnalité 6 — Actions/ETF — Yahoo Finance
       const stockAssetCount = list.filter(a => STOCK_TYPES.includes(a.type) && a.ticker?.trim()).length;
@@ -627,7 +625,7 @@ const Patrimoine = ({ assets, setAssets, setActiveView }) => {
       const prevPrices = Object.fromEntries(list.map(a => [a.id, toNum(a.price)]));
       setAssets(prev => prev.map(a => {
         let newPrice = null;
-        if (!a.apiId?.startsWith('manual') && cryptoData[a.apiId]?.eur) newPrice = cryptoData[a.apiId].eur;
+        if (!a.apiId?.startsWith('manual') && cryptoPrices[a.apiId]) newPrice = cryptoPrices[a.apiId];
         if (a.ticker && stockPrices[a.ticker]) newPrice = stockPrices[a.ticker];
         return newPrice ? { ...a, price: newPrice } : a;
       }));
@@ -636,7 +634,7 @@ const Patrimoine = ({ assets, setAssets, setActiveView }) => {
       list.forEach(a => {
         const oldPrice = prevPrices[a.id];
         let newPrice = null;
-        if (!a.apiId?.startsWith('manual') && cryptoData[a.apiId]?.eur) newPrice = cryptoData[a.apiId].eur;
+        if (!a.apiId?.startsWith('manual') && cryptoPrices[a.apiId]) newPrice = cryptoPrices[a.apiId];
         if (a.ticker && stockPrices[a.ticker]) newPrice = stockPrices[a.ticker];
         if (!newPrice || !oldPrice) return;
 
@@ -890,7 +888,7 @@ const Patrimoine = ({ assets, setAssets, setActiveView }) => {
           )}
           {/* Bouton historique → PatrimoineHistory */}
           {(transactions.length > 0 || true) && (
-            <button type="button" onClick={() => setActiveView?.('patrimoine-history')}
+            <button type="button" onClick={() => setActiveView?.('timeline')}
               title="Historique & transactions"
               className="p-2 rounded-lg text-slate-400 dark:text-slate-500 hover:text-blue-500 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer">
               <BookOpen size={16} />
@@ -1123,10 +1121,12 @@ const Patrimoine = ({ assets, setAssets, setActiveView }) => {
             </div>
           </div>
 
-          {/* Fonctionnalité 5 — Allocation cible */}
-          <div className="mb-5">
-            <AllocationPanel pcts={pcts} targets={targets} setTargets={setTargets} totalInvest={totalInvest} />
-          </div>
+          {/* Fonctionnalité 5 — Allocation cible (feature avancée) */}
+          {advancedFeatures?.financePatrimoine !== false && (
+            <div className="mb-5">
+              <AllocationPanel pcts={pcts} targets={targets} setTargets={setTargets} totalInvest={totalInvest} />
+            </div>
+          )}
 
           {/* Skeleton */}
           {isSyncing && isFirstSync && (

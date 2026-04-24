@@ -3,7 +3,7 @@ import {
   loadGapi, loadGis, signIn, signOut, isSignedIn,
   fetchGoogleEvents, createGoogleEvent, updateGoogleEvent,
   deleteGoogleEvent, findGoogleIdByLifeOsId, fromGoogleEvent,
-} from '../utils/googleCalendar';
+} from '../lib/googleCalendar';
 
 /**
  * useGoogleCalendar

@@ -1,5 +1,6 @@
 import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
-import { getHealthScore } from '../utils/networkUtils';
+import { getHealthScore } from '../lib/networkUtils';
+import { useLocalStorage as useBaseLocalStorage } from './useLocalStorage';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // MIGRATION & HELPERS
@@ -32,29 +33,15 @@ const getExportDate = () =>
 // ─────────────────────────────────────────────────────────────────────────────
 // HOOKS CUSTOM
 // ─────────────────────────────────────────────────────────────────────────────
-export const useLocalStorage = (key, initialValue) => {
-  const [storedValue, setStoredValue] = useState(() => {
-    try {
-      const item = window.localStorage.getItem(key);
-      if (item) {
-        const parsed = JSON.parse(item);
-        return Array.isArray(parsed) ? parsed.map(migrateContact) : initialValue;
-      }
-      return initialValue;
-    } catch { return initialValue; }
-  });
-
-  const setValue = useCallback((value) => {
-    try {
-      setStoredValue(prev => {
-        const valueToStore = value instanceof Function ? value(prev) : value;
-        window.localStorage.setItem(key, JSON.stringify(valueToStore));
-        return valueToStore;
-      });
-    } catch (e) { console.error(e); }
-  }, [key]);
-
-  return [storedValue, setValue];
+// Wrapper local : applique migrateContact à la lecture pour garantir que les
+// contacts legacy (import d'anciennes versions) aient tous les champs attendus.
+const useContactsStorage = (key, initialValue) => {
+  const [raw, setRaw] = useBaseLocalStorage(key, initialValue);
+  const contacts = useMemo(
+    () => (Array.isArray(raw) ? raw.map(migrateContact) : initialValue),
+    [raw, initialValue],
+  );
+  return [contacts, setRaw];
 };
 
 const useDebounce = (value, delay = 150) => {
@@ -81,7 +68,7 @@ export const useNetworkEngine = (activeTab) => {
   const [selectedContact, setSelectedContact] = useState(null);
   const [toast,           setToast]           = useState(null);
 
-  const [contacts, setContacts] = useLocalStorage('life_os_contacts_v2', []);
+  const [contacts, setContacts] = useContactsStorage('life_os_contacts_v2', []);
 
   const viewingContact = useMemo(
     () => contacts.find(c => c.id === viewingId) || null,

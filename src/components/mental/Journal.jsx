@@ -4,7 +4,7 @@ import {
   Search, SortDesc, SortAsc, Download, RotateCw, Filter,
   Pin, PinOff, BarChart2, Tag, Hash,
   ChevronDown, ChevronUp, BookOpen, ArrowLeft, ArrowRight,
-  Maximize2, Minimize2, Link2, Zap, FlaskConical, Target,
+  Maximize2, Minimize2, Link2, Zap, FlaskConical, Target, TreePine,
 } from 'lucide-react';
 import ConfirmModal from './ConfirmModal';
 
@@ -175,7 +175,7 @@ const GROUP_DOT = {
 // ── Modale lecture plein-écran ──────────────────────────────────────────────
 // Le parent (Journal) pré-calcule prev/next/position/total.
 // ReadingModal ne fait plus de findIndex — plus de risque d'index -1.
-const ReadingModal = ({ entry, prevEntry, nextEntry, position, total, onClose, onEdit, onPrev, onNext }) => {
+const ReadingModal = ({ entry, prevEntry, nextEntry, position, total, onClose, onEdit, onPrev, onNext, onExtractToGarden }) => {
 
   // Refs stables pour le keyboard handler (evite stale closures dans l'effect [])
   const onPrevRef  = useRef(onPrev);
@@ -262,10 +262,19 @@ const ReadingModal = ({ entry, prevEntry, nextEntry, position, total, onClose, o
               Suivante <ArrowRight size={13} />
             </button>
           </div>
-          <button type="button" onClick={() => { onEdit(entry); onClose(); }}
-            className="cursor-pointer flex items-center gap-1.5 px-4 py-1.5 bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold rounded-xl transition-colors active:scale-95">
-            <Edit3 size={12} /> Modifier
-          </button>
+          <div className="flex items-center gap-2">
+            {onExtractToGarden && (
+              <button type="button" onClick={() => { onExtractToGarden(entry); onClose(); }}
+                title="Créer une note dans le Jardin à partir de cette entrée"
+                className="cursor-pointer flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-900/30 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/50 text-xs font-bold rounded-xl transition-colors active:scale-95">
+                <TreePine size={12} /> Extraire
+              </button>
+            )}
+            <button type="button" onClick={() => { onEdit(entry); onClose(); }}
+              className="cursor-pointer flex items-center gap-1.5 px-4 py-1.5 bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold rounded-xl transition-colors active:scale-95">
+              <Edit3 size={12} /> Modifier
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -476,7 +485,7 @@ const NoteCard = React.memo(({
 });
 NoteCard.displayName = 'NoteCard';
 
-const Journal = ({ journalEntries, setJournalEntries }) => {
+const Journal = ({ journalEntries, setJournalEntries, onExtractToGarden }) => {
 
   // États éditeur
   const [isWriting,       setIsWriting]       = useState(false);
@@ -830,6 +839,7 @@ const Journal = ({ journalEntries, setJournalEntries }) => {
           onEdit={openEdit}
           onPrev={onReadingPrev}
           onNext={onReadingNext}
+          onExtractToGarden={onExtractToGarden}
         />
       )}
 

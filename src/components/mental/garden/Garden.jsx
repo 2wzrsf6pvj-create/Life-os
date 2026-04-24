@@ -119,7 +119,7 @@ const Garden = ({ gardenNotes, setGardenNotes }) => {
           <div className="absolute -left-10 -top-10 w-40 h-40 bg-emerald-50 dark:bg-emerald-900/10 rounded-full blur-3xl pointer-events-none group-hover:scale-150 transition-transform duration-1000" />
           
           <div className="relative z-10 animate-in fade-in slide-in-from-left-4 duration-500">
-            <h2 className="text-xl font-black text-slate-900 dark:text-white uppercase tracking-widest flex items-center gap-4 transition-colors">
+            <h2 className="text-3xl font-black text-slate-900 dark:text-white flex items-center gap-4 tracking-tight transition-colors">
               {/* DARK MODE : Icône du Jardin */}
               <div className="p-3 bg-emerald-50 dark:bg-emerald-900/20 text-emerald-500 dark:text-emerald-400 rounded-2xl shadow-inner border border-emerald-100 dark:border-emerald-800/30 group-hover:scale-110 group-hover:-rotate-6 transition-all duration-300">
                 <TreePine size={24} strokeWidth={2.5} />

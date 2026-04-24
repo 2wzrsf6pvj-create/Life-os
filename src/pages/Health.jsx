@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Flame, Dumbbell, History, RotateCw, Trash2, X, ChevronUp } from 'lucide-react';
 
 import useHealthData from '../hooks/useHealthData';
+import { useModulePalette } from '../hooks/useModulePalette';
 import HealthHeader from '../components/health/HealthHeader';
 import FocusCard from '../components/health/FocusCard';
 import WeekWidget from '../components/health/WeekWidget';
@@ -41,6 +42,7 @@ const ConfirmModal = ({ onConfirm, onCancel }) => (
 
 // ─── PAGE HEALTH ─────────────────────────────────────────────────────────────
 const Health = () => {
+  const palette = useModulePalette('health');
   const { healthData, setHealthData, resetHealthData } = useHealthData();
 
   const [activeView, setActiveViewRaw] = useState(() => {
@@ -88,7 +90,7 @@ const Health = () => {
 
   return (
     // DARK MODE : Fond global (slate-950)
-    <div className="min-h-screen bg-[#F8FAFC] dark:bg-slate-950 text-slate-800 dark:text-slate-200 font-sans p-4 md:p-8 relative selection:bg-red-200 dark:selection:bg-red-900/50 transition-colors duration-500" translate="no">
+    <div data-theme={palette} className="min-h-screen bg-[#F8FAFC] dark:bg-slate-950 text-slate-800 dark:text-slate-200 font-sans p-4 md:p-8 relative selection:bg-red-200 dark:selection:bg-red-900/50 transition-colors duration-500" translate="no">
       
       {/* BACKGROUND PATTERN : Double calque (Jour/Nuit) */}
       <div className="fixed inset-0 z-0 pointer-events-none opacity-40 dark:hidden transition-opacity duration-500 bg-[radial-gradient(#CBD5E1_1px,transparent_1px)] bg-[size:24px_24px]"></div>
